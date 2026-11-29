@@ -14,7 +14,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   matrices passed as `cov=`) and `"standard"` (first-order propagation for
   independent parameters). Without a method, no error is reported.
 
+- **R-squared.** The residual sum of squares was weighted but the total sum of
+  squares was not, so R-squared and adjusted R-squared were 1.000000 for any
+  weighted fit. Both sums now use the same weights.
+
 ### Added
+- **AICc.** `EISFit` returns the corrected Akaike information criterion as
+  `fit_stats["AICc"]`, and the fit reports print it.
 - `EISFit_main.bootstrap_fit`, `EIS_Batchfit.Batch_bootstrap` and
   `singlechi.Single_chi_bootstrap`: refits of synthetic spectra that return the
   distribution of the fitted parameters.

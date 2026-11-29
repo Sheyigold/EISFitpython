@@ -209,7 +209,12 @@ def EISFit(f, Z, params, circuit, UB, LB, weight_mtd='M', method='lm', single_ch
     
     # Sum of squares calculations
     SSR = np.sum(residuals**2)      # Sum of squared residuals
-    SST = np.sum((Zexp - np.mean(Zexp))**2)  # Total sum of squares
+    # Total sum of squares, with the same weights as the residuals
+    if weight is not None:
+        Zmean = np.sum(Zexp / weight**2) / np.sum(1 / weight**2)  # Weighted mean
+        SST = np.sum(((Zexp - Zmean) / weight)**2)
+    else:
+        SST = np.sum((Zexp - np.mean(Zexp))**2)
     R_squared = 1 - (SSR / SST)     # R-squared value
     
     # Calculate advanced statistics
@@ -227,7 +232,15 @@ def EISFit(f, Z, params, circuit, UB, LB, weight_mtd='M', method='lm', single_ch
     
     # Mean absolute error
     MAE = np.mean(np.abs(residuals))
-    
+
+    # Corrected Akaike information criterion (least-squares form).
+    # Only differences between circuits fitted to the same data with the
+    # same weighting are meaningful; the lower value is preferred.
+    if N - pn - 1 > 0:
+        AICc = N * np.log(chi2 / N) + 2 * pn + 2 * pn * (pn + 1) / (N - pn - 1)
+    else:
+        AICc = np.nan
+
     # F-statistic and p-value
     F_stat = (SST - SSR) / (pn - 1) / (SSR / (N - pn))
     p_value = 1 - stats.f.cdf(F_stat, pn - 1, N - pn)
@@ -256,6 +269,7 @@ def EISFit(f, Z, params, circuit, UB, LB, weight_mtd='M', method='lm', single_ch
         'RMSE': RMSE,
         'SER': SER,
         'MAE': MAE,
+        'AICc': AICc,
         'F_statistic': F_stat,
         'p_value': p_value,
         'dof': dof,
@@ -457,6 +471,7 @@ def fit_report(f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi, re
         print(f"R-squared: {fit_stats['R_squared']:.6f}")
         print(f"Adjusted R-squared: {fit_stats['adj_R_squared']:.6f}")
         print(f"RMSE: {fit_stats['RMSE']:.6e}")
+        print(f"AICc: {fit_stats['AICc']:.2f}")
         print(f"Degrees of Freedom: {fit_stats['dof']}")
         
         # Print parameter values and errors

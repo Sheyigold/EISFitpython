@@ -11,9 +11,10 @@ Fit Statistics:
 ----------------------------------------------------------------------
 Chi-squared: 2.332765e-02
 Reduced Chi-squared: 4.368473e-05
-R-squared: 1.000000
-Adjusted R-squared: 1.000000
+R-squared: 0.999918
+Adjusted R-squared: 0.999911
 RMSE: 6.352893e-03
+AICc: -5752.60
 Degrees of Freedom: 534
 
 Parameter Values and Standard Errors:

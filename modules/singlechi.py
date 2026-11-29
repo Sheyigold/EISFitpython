@@ -407,6 +407,7 @@ def Single_chi_report(f, Z, params, Temp, circuit_str, weight_mtd='M', return_co
             f"R-squared: {fit_stats['R_squared']:.6f}",
             f"Adjusted R-squared: {fit_stats['adj_R_squared']:.6f}",
             f"RMSE: {fit_stats['RMSE']:.6e}",
+            f"AICc: {fit_stats['AICc']:.2f}",
             f"Degrees of Freedom: {fit_stats['dof']}",
             "\nParameter Values and Standard Errors:",
             "-" * 72

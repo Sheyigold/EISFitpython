@@ -78,8 +78,9 @@ The first return value from `EISFit` contains:
 |---|---|
 | `chi2` | Sum of squared residuals after weighting |
 | `R_chi2` | `chi2 / dof` |
-| `R_squared` | Coefficient calculated from the concatenated real/imaginary vector |
+| `R_squared` | Coefficient of determination of the concatenated real/imaginary vector; residual and total sums of squares carry the same weights |
 | `adj_R_squared` | Adjusted coefficient |
+| `AICc` | Corrected Akaike information criterion, `N*ln(chi2/N) + 2k + 2k(k+1)/(N-k-1)` with `N` data values and `k` fitted parameters. Compare circuits fitted to the same data with the same weighting; the lower value is preferred |
 | `RMSE` | Root mean squared error |
 | `SER` | Standard error of regression |
 | `MAE` | Mean absolute residual |
