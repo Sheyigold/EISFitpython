@@ -36,6 +36,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   only at operators outside parentheses. Circuits without a `+` inside
   parentheses, such as `(R1|Q1)+(R2|Q2)+Q3`, are unchanged. Unbalanced
   parentheses and unknown elements raise a `ValueError`.
+- **Errors in the global-local fit are no longer hidden.** `Single_chi`
+  returned an array of zeros when the impedance calculation failed, so the
+  optimizer finished and the fit looked successful. `Single_chi_report` caught
+  every exception and returned `None` values. Both now raise the error.
+- **Length of local parameter lists.** A list whose length was not the number
+  of datasets was silently used as a global parameter with its first value. A
+  list must now hold one value per dataset or a single value; any other length
+  raises a `ValueError`.
 - **Legend of the stacked Nyquist plot.** `Nyq_stack_plot` wrote the supplied
   Celsius values with the unit K (`140K` for 140 °C). It now takes Celsius,
   like `Batch_fit`, and labels the curves in Kelvin (`413K`). Scripts that

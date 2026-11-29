@@ -100,13 +100,16 @@ def flatten_params(params, circuit_str=None, N_sub=None):
             return True
         return len(p) != N_sub
 
-    def validate_param(p, elem_type, elem_num):
-        if N_sub is not None and not is_global_param(p):
-            if len(p) != N_sub:
-                raise ValueError(
-                    f"Parameter for {elem_type}{elem_num} has length {len(p)}, "
-                    f"expected {N_sub} for per-sublist parameter"
-                )
+    def validate_param(p, name):
+        # A list must hold one value per dataset (local parameter) or a
+        # single value (global parameter). Any other length is an input error.
+        if N_sub is None or not hasattr(p, '__iter__') or isinstance(p, (str, bytes)):
+            return
+        if len(p) not in (1, N_sub):
+            raise ValueError(
+                f"{name} has {len(p)} values; expected {N_sub} "
+                f"(one per dataset) or a single value (global parameter)"
+            )
 
     if circuit_str and N_sub:
         # Parse circuit elements including L, W, F, G and H
@@ -119,11 +122,12 @@ def flatten_params(params, circuit_str=None, N_sub=None):
                 raise ValueError(f"Unsupported element: {elem_type}{elem_num}")
             # Validate every parameter slot this element consumes.
             for k in range(count):
-                validate_param(params[param_idx + k], elem_type, elem_num)
+                validate_param(params[param_idx + k], f"Parameter for {elem_type}{elem_num}")
             param_idx += count
 
     # Flatten while preserving parameter structure
-    for p in params:
+    for position, p in enumerate(params):
+        validate_param(p, f"Parameter {position + 1}")
         if is_global_param(p):
             # Global parameter - add single value
             flat.append(p if not hasattr(p, '__iter__') else p[0])
@@ -153,27 +157,26 @@ def Single_chi(f, *params, circuit_str, circuit_type='fit'):
                 new_params.append(p)
         return new_params
 
-    try:
-        # Process each sublist
-        for i, fi in enumerate(sublist):
-            params_i = build_params_for_sublist(i)
-            Zi = ct.compute_impedance(params_i, circuit_str, fi)
-            Zs.append(Zi)
+    # An error in the impedance calculation is raised to the caller. Returning
+    # a placeholder array here would let the optimizer finish as if it had
+    # fitted the data.
 
-        # Combine results
-        Z = np.hstack(Zs)
+    # Process each sublist
+    for i, fi in enumerate(sublist):
+        params_i = build_params_for_sublist(i)
+        Zi = ct.compute_impedance(params_i, circuit_str, fi)
+        Zs.append(Zi)
 
-        # Return appropriate format
-        if circuit_type == 'predict':
-            return Z
-        elif circuit_type == 'fit':
-            return np.hstack([np.real(Z), np.imag(Z)])
-        else:
-            raise ValueError('circuit_type must be "fit" or "predict"')
+    # Combine results
+    Z = np.hstack(Zs)
 
-    except Exception as e:
-        print(f"Error in impedance calculation: {e}")
-        return np.zeros(len(f) * 2)  # Return zeros instead of NaN
+    # Return appropriate format
+    if circuit_type == 'predict':
+        return Z
+    elif circuit_type == 'fit':
+        return np.hstack([np.real(Z), np.imag(Z)])
+    else:
+        raise ValueError('circuit_type must be "fit" or "predict"')
 
 
 def format_circuit_output(popt, perror, CorrM, circuit_str, N_sub, Temp, param_template):
@@ -541,7 +544,7 @@ def Single_chi_report(f, Z, params, Temp, circuit_str, weight_mtd='M', return_co
 
     except Exception as e:
         print(f"Error during analysis: {str(e)}")
-        return None, None, None, None, None
+        raise
 
     if return_cov:
         return popt, perror, Z_fit, fit_stats['pcov']
