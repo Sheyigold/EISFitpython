@@ -29,6 +29,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `modulus_plot` now uses `M* = j*omega*C0*Z*` and labels the imaginary part
   `M''`. The magnitude was already correct.
 
+- **Legend of the stacked Nyquist plot.** `Nyq_stack_plot` wrote the supplied
+  Celsius values with the unit K (`140K` for 140 °C). It now takes Celsius,
+  like `Batch_fit`, and labels the curves in Kelvin (`413K`). Scripts that
+  passed Kelvin values to this function must pass Celsius now.
+
 ### Added
 - The Arrhenius report gives the standard error of the room-temperature
   conductivity, taken from the regression line.

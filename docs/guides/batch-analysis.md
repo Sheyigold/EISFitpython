@@ -39,11 +39,11 @@ and `max_value` are set, each spectrum is trimmed inclusively to that range.
 ## 📈 Stacked Nyquist plot
 
 ```python
-ax = batch.Nyq_stack_plot(files, temperature_c + 273)
+ax = batch.Nyq_stack_plot(files, temperature_c)
 ```
 
-`Nyq_stack_plot` appends `K` directly to each supplied temperature and does no
-conversion. Pass Kelvin values when the legend should display Kelvin. It reads
+`Nyq_stack_plot` takes the temperatures in Celsius, like `Batch_fit`, and labels
+the curves in Kelvin. It reads
 each supported file, selects one common impedance scale, writes
 `Nyq_stackplot.svg`, displays the figure, and returns its axes.
 

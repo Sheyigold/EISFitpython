@@ -254,7 +254,10 @@ def Batch_bootstrap(files, fit_params, circuit, UB, LB, weight_mtd, method, n_bo
     return np.stack(samples, axis=1)
 
 def Nyq_stack_plot(files, Temp):
-    """Creates a stacked Nyquist plot of multiple impedance spectra."""
+    """Creates a stacked Nyquist plot of multiple impedance spectra.
+
+    Temp holds the temperatures in Celsius; the legend shows them in Kelvin.
+    """
     
     # Create plot
     figN, ax = plt.subplots(figsize=(5, 5), facecolor='w', edgecolor='b')
@@ -313,7 +316,7 @@ def Nyq_stack_plot(files, Temp):
             'color': 'k',
             'ms': 5,
             'ls': '',
-            'label': f'{temp}K',
+            'label': f'{temp+273}K',  # Temp is in Celsius, as in Batch_fit
             'mfc': 'none'
         }
         

@@ -86,9 +86,9 @@ stored as NaN. File `i` uses the random seed `seed + i`.
 Nyq_stack_plot(files, Temp)
 ```
 
-Read multiple spectra and draw them on one consistently scaled Nyquist plot. Each
-temperature is used directly in a `<value>K` legend label; no Celsius-to-Kelvin
-conversion is performed.
+Read multiple spectra and draw them on one consistently scaled Nyquist plot.
+`Temp` holds the temperatures in Celsius, as in `Batch_fit`; the legend labels
+show them in Kelvin (`<value + 273>K`).
 
 Returns the Matplotlib axes, writes `Nyq_stackplot.svg`, and displays the figure.
 
