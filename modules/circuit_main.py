@@ -9,16 +9,20 @@ The module supports the following circuit elements:
 - R: Resistor 
 - C: Capacitor
 - L: Inductor
-- W: Warburg element (short)
+- W: Warburg element (semi-infinite)
 - Q: Constant Phase Element (CPE)
 - F: Finite-length Warburg element
+- G: Gerischer element
+- H: Finite-length Gerischer element
 
 Circuit strings can be constructed using:
-- '+' for series connections 
+- '+' for series connections
 - '|' for parallel connections
 - '()' for nested circuits
 
-Example circuit string: "R+(C|R)"  # Represents a resistor in series with a parallel RC circuit
+Example circuit strings:
+    "R1+(C1|R2)"        # a resistor in series with a parallel RC circuit
+    "R0+(Q1|(R1+W1))"   # Randles circuit: a series branch inside a parallel group
 
 Functions:
     compute_impedance(p, circuit_str, freqs): Computes complex impedance for a given circuit
@@ -66,7 +70,7 @@ def compute_impedance(p, circuit_str, freqs):
             return 1 / (1j * w * params[0])
         elif element == 'L':#Inductor
             return 1j * w * params[0]
-        elif element == 'W':#Warburg elemen short
+        elif element == 'W':#Warburg element (semi-infinite)
             return params[0]*(1-1j)/np.sqrt(w)
         elif element == 'Q':#Constant phase element
             return 1.0 / (params[0] * (1j * w) ** params[1])

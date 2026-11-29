@@ -3,9 +3,10 @@ This module provides functions for batch analysis of EIS (Electrochemical Impeda
 
 Key functionality includes:
 - Batch fitting of EIS data with equivalent circuit models (Batch_fit)
-- Plotting Nyquist and Bode plots for multiple datasets (Nyq_stack_plot, Bode_stack_plot)  
-- Arrhenius analysis and conductivity calculations (EAplot, sigma)
-- Calculation of effective capacitance from constant phase elements (C_eff, Cap)
+- Stacked Nyquist plot for multiple datasets (Nyq_stack_plot)
+- Arrhenius analysis and conductivity calculations (plot_arrhenius)
+- Calculation of effective capacitance from constant phase elements (C_eff)
+- Bootstrap refits of a batch fit (Batch_bootstrap)
 
 
 Author: Sheyi Clement Adediwura 

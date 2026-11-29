@@ -1,9 +1,11 @@
 # Plotting and modulus analysis
 
-Plotting helpers accept Matplotlib axes so callers can control figure layout and
-styling. Most accept a `param_dict` that is forwarded to `Axes.plot`.
+The plot functions draw into Matplotlib axes that you create. Thus you control
+the figure size, the layout and the legend. A dictionary sets the appearance
+of the points, for example `{"marker": "o", "ls": "", "color": "black"}`. The
+plot functions give this dictionary to Matplotlib.
 
-## 📊 Nyquist plots
+## Nyquist plot
 
 ```python
 import matplotlib.pyplot as plt
@@ -18,12 +20,17 @@ fit.nyquistPlot(
 ax.legend()
 ```
 
-`nyquistPlot` plots \(-Z''\) against \(Z'\), chooses \(\Omega\), k\(\Omega\),
-M\(\Omega\), or G\(\Omega\) from that dataset's maximum magnitude, and returns
-the same axes. When overlaying separately scaled datasets, ensure they fall in the
-same scale range or scale them yourself before plotting.
+`nyquistPlot` plots \(-Z''\) as a function of \(Z'\) with equal scales on the
+two axes. It selects the unit (\(\Omega\), k\(\Omega\), M\(\Omega\) or
+G\(\Omega\)) from the largest impedance of the data.
 
-## 📉 Bode plots
+!!! note
+    The function selects the unit again in each call. Two data sets in the
+    same axes can thus get different units, for example data with a maximum of
+    999 Ω and data with a maximum of 1001 Ω. In that condition, divide the two
+    data sets by the same factor before you plot them.
+
+## Bode plot
 
 ```python
 fig, axes = plt.subplots(2, 1, sharex=True)
@@ -36,22 +43,33 @@ fit.bodePlot(
 )
 ```
 
-Allowed plot types are `magnitude`, `phase`, `real`, and `imaginary`. The number
-of axes must equal the number of requested types. If `plot_types` is omitted, the
-implemented default is `['imaginary', 'phase']`.
+`plot_types` lists the quantities to plot as a function of the frequency:
+`magnitude`, `phase`, `real` or `imaginary`. Give one axes object for each
+item in the list. Without `plot_types`, the function plots the imaginary part
+and the phase.
 
-Pass `all_Z=[Z1, Z2, ...]` to choose one common impedance scale for a batch.
+To draw many spectra with one common unit, give all of them as
+`all_Z=[Z1, Z2, ...]`.
 
-## 🖼️ Convenience plot writer
+## Data and fit in one call
 
-`plot_fit(f, Z, Z_fit, plot_type)` creates and saves Nyquist and/or Bode figures,
-calls `plt.show()`, and returns Matplotlib objects. `plot_type` is `"nyquist"`,
-`"bode"`, or `"both"`.
+`plot_fit(f, Z, Z_fit, plot_type)` draws the data and the fitted curve. It
+saves the figures and shows them. `plot_type` is `"nyquist"`, `"bode"` or
+`"both"`. `full_EIS_report` calls this function automatically.
 
-For complete control over titles, legends, and layout, create Matplotlib axes and
-call `nyquistPlot` or `bodePlot` directly.
+## Electric modulus
 
-## 🧲 Electric modulus
+The electric modulus shows a process with a small capacitance, such as the bulk
+response, more clearly than the impedance. The function calculates the modulus
+from the impedance and the capacitance of the empty cell \(C_0\):
+
+\[
+M^* = j\omega C_0 Z^*, \qquad C_0 = \frac{\epsilon_0 A}{l}.
+\]
+
+Thus \(M' = -\omega C_0 Z''\) and \(M'' = \omega C_0 Z'\). For a capacitive
+sample, the two parts are positive. A resistor in parallel with a capacitor
+gives a peak in \(M''\) at the frequency \(1/(2\pi RC)\).
 
 ```python
 fig, ax = plt.subplots()
@@ -66,15 +84,19 @@ fit.modulus_plot(
 )
 ```
 
-Geometry is in centimetres. The function uses
-\(\epsilon_0 = 8.854\times10^{-14}\) F/cm and calculates
-\(C_0=\epsilon_0 A/l\), followed by \(M^*=\mathrm{j}\omega C_0Z^*\), that is
-\(M'=-\omega C_0\,\mathrm{Im}(Z)\) and \(M''=\omega C_0\,\mathrm{Re}(Z)\). For a
-capacitive response both parts are positive. Allowed types are `magnitude`, `real`, and
-`imaginary`; the implemented default is `['imaginary']`.
+`diameter` and `thickness` are the dimensions of the pellet in centimeters.
+`plot_types` is `magnitude`, `real` or `imaginary`. Without `plot_types`, the
+function plots the imaginary part \(M''\).
 
-## 🔥 Arrhenius helper
+## Arrhenius plot
 
-`EA(ax, T, conductivity, plot_params)` expects Kelvin and S/cm, fits
-`log(conductivity * T)` against `1000 / T`, prints activation-energy results, plots
-the data and fit, and returns the axes.
+`EA(ax, T, conductivity, plot_params)` uses temperatures in kelvin and
+conductivities in S/cm. It fits a straight line to \(\ln(\sigma T)\) as a
+function of \(1000/T\). It prints three results with their standard errors:
+
+- the activation energy,
+- the pre-exponential factor,
+- the conductivity at room temperature.
+
+It also draws the data and the fitted line. `plot_arrhenius` calls this
+function automatically (see [Batch and Arrhenius analysis](batch-analysis.md)).

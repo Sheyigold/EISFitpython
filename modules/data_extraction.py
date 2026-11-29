@@ -1,8 +1,8 @@
 """
 Data Extraction and Processing Functions for EIS (Electrochemical Impedance Spectroscopy) Data
 
-This module provides functions to read and process EIS data from various file formats
-including NEISYS, ZAHNER_IM6, CSV, and dynamic EIS data. It includes utilities for:
+This module provides functions to read and process EIS data from NEISYS files and
+from three-column text and CSV files. It includes utilities for:
 - Reading EIS files from specified directories
 - Parsing data from different spectrometer formats
 - Trimming frequency ranges

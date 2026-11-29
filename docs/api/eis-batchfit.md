@@ -1,12 +1,15 @@
 # `EISFitpython.EIS_Batchfit`
 
-Sequential fitting and derived analysis for multiple spectra.
+This module fits a list of spectra in sequence. It also calculates the
+conductivity, the activation energy and the effective capacitance.
 
 ```python
 from EISFitpython import EIS_Batchfit as batch
 ```
 
-These functions create plots and reports in the current working directory.
+The functions write their figures and reports into the current working
+directory. For the procedure and an example, see
+[Batch and Arrhenius analysis](../guides/batch-analysis.md).
 
 ## `Batch_fit`
 
@@ -27,31 +30,30 @@ Batch_fit(
 )
 ```
 
-Fit each file sequentially with one circuit. The optimized parameters for a file
-become the initial parameters for the next file.
+Fits one circuit to each file in sequence. The fitted parameters of one file
+are the start values for the next file.
 
 | Parameter | Description |
 |---|---|
-| `files` | Ordered paths. `.txt` and `.csv` are supported. |
-| `params` | Initial parameter vector for the first fit. |
-| `circuit` | Equivalent-circuit string. |
-| `Temp` | Temperatures in Celsius for generated `Data_<K>K` labels. |
-| `UB`, `LB` | Upper and lower parameter bounds. |
-| `weight_mtd` | `"M"`, `"P"`, or `"U"`. |
-| `method` | SciPy curve-fit method. |
-| `single_chi` | Forwarded to `fit_report`; normal batch use requires `"No"`. |
-| `min_value`, `max_value` | Inclusive frequency bounds for the fitting interval. |
+| `files` | List of file paths in the order of the fit. The formats `.txt` and `.csv` are possible. |
+| `params` | Start values for the first file. |
+| `circuit` | Circuit string. |
+| `Temp` | Temperatures in degrees Celsius, one for each file. The labels `Data_<K>K` use them. |
+| `UB`, `LB` | Upper bounds and lower bounds of the parameters. |
+| `weight_mtd` | `"M"`, `"P"` or `"U"`. |
+| `method` | Method of SciPy. |
+| `single_chi` | Use `"No"`. |
+| `min_value`, `max_value` | Limits of the frequency range for the fit. Set the two values together. |
+| `return_cov` | If `True`, the function also returns the covariance matrices. |
 
-Returns `(all_params, all_fit_perror)` as NumPy arrays with one row per completed
-file. Supply one temperature value for each file. With `return_cov=True` a third
-array holds the covariance matrix of every fit, with shape
-`(n_files, n_params, n_params)`.
+Returns `(all_params, all_fit_perror)`. Each array has one row for each file.
+With `return_cov=True`, a third array contains the covariance matrix of each
+fit. Its shape is `(n_files, n_params, n_params)`.
 
-For each `.txt` file the function supports both NEISYS and general three-column
-text formats.
+A `.txt` file can be a NEISYS file or a text file with three columns.
 
-Outputs include a combined report, one fitted-data file and Nyquist SVG per dataset,
-one stacked Bode SVG, printed results, and displayed figures.
+The function writes one report for all files and one stacked Bode figure. For
+each spectrum, it writes one file with the fitted data and one Nyquist figure.
 
 ## `Batch_bootstrap`
 
@@ -72,13 +74,13 @@ Batch_bootstrap(
 )
 ```
 
-Run `EISFit_main.bootstrap_fit` for every file, starting from the parameters that
-`Batch_fit` returned for it. Use the same circuit, bounds, weighting, method and
-frequency limits as in the `Batch_fit` call.
+Does `EISFit_main.bootstrap_fit` for each file. Each fit starts at the
+parameters that `Batch_fit` returned for that file. Give the same circuit,
+bounds, weighting, method and frequency limits as in `Batch_fit`.
 
-Returns an array of shape `(n_boot, n_files, n_params)`. `samples[:, i, j]` is the
-distribution of parameter `j` for file `i`. A refit that does not converge is
-stored as NaN. File `i` uses the random seed `seed + i`.
+Returns an array with the shape `(n_boot, n_files, n_params)`.
+`samples[:, i, j]` contains the values of parameter `j` for file `i`. A fit that
+does not converge gives NaN. File `i` uses the random start value `seed + i`.
 
 ## `Nyq_stack_plot`
 
@@ -86,11 +88,12 @@ stored as NaN. File `i` uses the random seed `seed + i`.
 Nyq_stack_plot(files, Temp)
 ```
 
-Read multiple spectra and draw them on one consistently scaled Nyquist plot.
-`Temp` holds the temperatures in Celsius, as in `Batch_fit`; the legend labels
-show them in Kelvin (`<value + 273>K`).
+Draws the spectra of all files in one Nyquist plot with one common impedance
+unit. `Temp` contains the temperatures in degrees Celsius, as in `Batch_fit`.
+The legend shows the temperatures in kelvin.
 
-Returns the Matplotlib axes, writes `Nyq_stackplot.svg`, and displays the figure.
+Returns the Matplotlib axes. The function writes `Nyq_stackplot.svg` and shows
+the figure.
 
 ## `plot_arrhenius`
 
@@ -105,21 +108,21 @@ plot_arrhenius(
 )
 ```
 
-Convert resistance series to conductivity, run activation-energy analysis with
-`EISFit_main.EA`, and save a plot and text report.
+Calculates the conductivity from the resistances. Then the function does the
+Arrhenius analysis with `EISFit_main.EA` and saves a figure and a report.
 
 | Parameter | Description |
 |---|---|
-| `R_values` | One resistance array or a list of component arrays, in ohms. |
-| `R_err` | Matching error array or list. For multiple components, pass a list with the same length. |
-| `temp` | Measurement temperatures in Celsius; the function adds 273.15. |
-| `diameter` | Sample diameter in centimetres. |
-| `thickness` | Sample thickness in centimetres. |
-| `labels` | One label or a list of component labels. |
+| `R_values` | One resistance array, or a list with one array for each component, in ohms. |
+| `R_err` | Errors of the resistances, in the same form as `R_values`. |
+| `temp` | Temperatures in degrees Celsius. The function adds 273.15. |
+| `diameter` | Diameter of the pellet in centimeters. |
+| `thickness` | Thickness of the pellet in centimeters. |
+| `labels` | One label, or a list with one label for each component. |
 
-Returns `(conductivities, conductivity_errors)`, both lists of NumPy-compatible
-arrays. Writes `Arrhenius_plot.svg` and `Arrhenius_Analysis_Report.txt`, displays
-the figure, and prints the captured report.
+Returns `(conductivities, conductivity_errors)`. Each result is a list with one
+array for each component. The function writes `Arrhenius_plot.svg` and
+`Arrhenius_Analysis_Report.txt`. It shows the figure and prints the report.
 
 ## `C_eff`
 
@@ -139,29 +142,32 @@ C_eff(
 )
 ```
 
-Calculate the effective capacitance `C = (Q * R**(1 - n))**(1 / n)` and its
-uncertainty for multiple `R|Q` components.
+Calculates the effective capacitance `C = (Q * R**(1 - n))**(1 / n)` of a
+resistor in parallel with a constant phase element. The function also
+calculates the error of the capacitance.
 
-Supply aligned component collections for resistance, CPE coefficient, exponent,
-and their uncertainties. `T` is interpreted as Celsius for report labels.
+Each argument is a list with one entry for each component. The arguments give
+the resistance, the CPE coefficient, the CPE exponent and their errors. `T`
+contains the temperatures in degrees Celsius.
 
-The fitted `R`, `Q` and `n` of one branch are strongly correlated, so the
-uncertainty of `C` depends on how this correlation is treated. Select one of
-three methods with `error`:
+The fit gives a strong correlation between `R`, `Q` and `n` of one arc. Thus
+the error of `C` depends on the method that you use for this correlation.
+Select one of three methods with `error`:
 
-| `error` | Needs | Reported error |
+| `error` | Necessary input | Error in the result |
 |---|---|---|
-| `"bootstrap"` | `boot`: one `(R_samples, Q_samples, n_samples)` tuple per component, from `Batch_bootstrap` or `singlechi.Single_chi_bootstrap`. Arrays have shape `(n_boot, n_temperatures)`, or `(n_boot,)` for a parameter shared by all temperatures. | Standard deviation of `C` over the refits, plus the 2.5 to 97.5 percentile interval. |
-| `"covariance"` | `cov`: one covariance array per component, ordered `(R, Q, n)`, with shape `(n_temperatures, 3, 3)` or `(3, 3)`. | First-order propagation `sqrt(g^T cov g)`, where `g` is the gradient of `C`. |
-| `"standard"` | Only `R_err_arrays`, `Q_err_arrays` and `n_err_arrays`. | Standard first-order propagation for independent parameters: `C * sqrt((Q_err/(n*Q))**2 + ((1-n)*R_err/(n*R))**2 + (ln(Q*R)*n_err/n**2)**2)`. |
+| `"bootstrap"` | `boot`: one tuple `(R_samples, Q_samples, n_samples)` for each component, from `Batch_bootstrap` or `singlechi.Single_chi_bootstrap`. Each array has the shape `(n_boot, n_temperatures)`. A global parameter has the shape `(n_boot,)`. | Standard deviation of `C` for all fits. The report also gives the range from the 2.5 percentile to the 97.5 percentile. |
+| `"covariance"` | `cov`: one covariance array for each component, in the order `(R, Q, n)`. The shape is `(n_temperatures, 3, 3)` or `(3, 3)`. | Error propagation `sqrt(g^T cov g)`. `g` is the gradient of `C`. |
+| `"standard"` | Only `R_err_arrays`, `Q_err_arrays` and `n_err_arrays`. | Error propagation for independent parameters: `C * sqrt((Q_err/(n*Q))**2 + ((1-n)*R_err/(n*R))**2 + (ln(Q*R)*n_err/n**2)**2)`. |
 
-The standard method neglects the covariance terms. It overestimates the
-uncertainty when `Q` and `n` are strongly correlated, which is the usual case
-for a fitted CPE.
+The standard method ignores the covariance terms. For a fitted CPE, `Q` and `n`
+usually have a strong correlation. The standard method then gives an error
+that is too large.
 
-The report contains the selected method only. If `error` is not given,
-`"bootstrap"` is used when `boot` is passed, else `"covariance"` when `cov` is
-passed; otherwise no error is calculated and `C_err` is NaN.
+The report shows only the selected method. Without `error`, the function uses
+`"bootstrap"` if you give `boot`. If you give only `cov`, it uses
+`"covariance"`. If you give no input, the function calculates no error and
+`C_err` is NaN.
 
-Returns a list of `(C, C_err)` array tuples, writes
-`Effective_Capacitance_Values.txt`, and prints the report.
+Returns a list with one tuple `(C, C_err)` for each component. The function
+writes `Effective_Capacitance_Values.txt` and prints the report.

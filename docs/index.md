@@ -1,26 +1,34 @@
 # EISFitpython documentation
 
-EISFitpython is a Python package for simulating, fitting, plotting, and comparing
-electrochemical impedance spectroscopy (EIS) data with equivalent-circuit models.
-It includes single-spectrum fitting, sequential batch fitting, and a global-local
-single chi-square workflow for temperature-dependent experiments.
+EISFitpython fits equivalent circuits to electrochemical impedance spectroscopy
+(EIS) data. You write the circuit as a text string, for example
+`(R1|Q1)+(R2|Q2)+Q3`. The package can fit this circuit in three ways:
 
-This site documents version **0.5.1**. It complements the project README with
-complete function signatures, parameter order, return values, generated files,
-and workflow examples.
+- to one spectrum,
+- to a batch of spectra, one after the other,
+- to a full temperature series in one fit.
 
-## 🚀 Start here
+## Where to start
 
-- [Install the package and build these docs](installation.md).
-- Learn the [circuit-string grammar and parameter order](guides/circuit-models.md).
-- Follow a [single-spectrum fitting workflow](guides/single-spectrum-fitting.md).
-- Use [global-local fitting](guides/global-local-fitting.md) for shared and
-  temperature-dependent parameters.
-- Look up every public function in the [API reference](api/index.md).
-- Review the [generated output files](generated-files.md) produced by simulations,
-  reports, and plots.
+1. [Install the package](installation.md).
+2. Read how to write a [circuit string](guides/circuit-models.md) and how to
+   give its parameters in the correct order.
+3. [Fit one spectrum](guides/single-spectrum-fitting.md).
+4. Fit a temperature series, either [one spectrum after another](guides/batch-analysis.md)
+   or [all spectra together](guides/global-local-fitting.md) with shared and
+   individual parameters.
 
-## 🧩 Module relationships
+The [theoretical background](theory.md) gives the equations behind the fit. The
+[API reference](api/index.md) lists every function with its arguments and return
+values. [Generated files](generated-files.md) lists what each function writes to
+disk.
+
+## How the modules fit together
+
+The package has five modules. Two of them prepare the input: `data_extraction`
+reads the measured data and `circuit_main` calculates the impedance of a circuit.
+`EISFit_main` fits one spectrum. `EIS_Batchfit` and `singlechi` use these
+three modules to analyze a series of spectra.
 
 ```mermaid
 flowchart LR
@@ -43,10 +51,10 @@ flowchart LR
     eisfit_main --> singlechi
 ```
 
-## 📦 Imports
+## Imports
 
-The package exposes its version at the top level. Functions remain in their
-modules, so import the modules you need:
+Functions live in their modules, so import the modules you need. The guides use
+these short names:
 
 ```python
 import EISFitpython

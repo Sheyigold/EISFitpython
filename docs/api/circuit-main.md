@@ -1,14 +1,14 @@
 # `EISFitpython.circuit_main`
 
-Equivalent-circuit evaluation and generation of functions compatible with
-`scipy.optimize.curve_fit`.
+This module calculates the impedance of a circuit. It also creates model
+functions for `scipy.optimize.curve_fit`.
 
 ```python
 from EISFitpython import circuit_main as circuits
 ```
 
-See [Circuit models](../guides/circuit-models.md) for the grammar, equations, and
-parameter counts.
+For the circuit syntax, the element equations and the parameter order, see
+[Circuit models](../guides/circuit-models.md).
 
 ## `compute_impedance`
 
@@ -16,22 +16,24 @@ parameter counts.
 compute_impedance(p, circuit_str, freqs)
 ```
 
-Evaluate a circuit at one or more frequencies.
+Calculates the impedance of a circuit at the given frequencies.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `p` | sequence of float | Element parameters in left-to-right circuit order. |
-| `circuit_str` | `str` | Numbered circuit expression such as `"R1+(R2|Q1)"`. |
-| `freqs` | array-like | Frequencies in hertz. Positive values are expected. |
+| `p` | sequence of float | Element parameters in the order of the circuit string. |
+| `circuit_str` | `str` | Circuit string, for example `"R1+(R2|Q1)"`. |
+| `freqs` | NumPy array | Frequencies in hertz. The values must be positive. |
 
-Returns a complex NumPy array with the broadcast shape of `freqs`. A scalar
-frequency can produce a scalar-like complex value.
+Returns a complex NumPy array with one value for each frequency. An incorrect
+circuit string causes a `ValueError`.
 
 ```python
+import numpy as np
+
 Z = circuits.compute_impedance(
     [5.0, 20.0, 1e-6, 0.9],
     "R1+(R2|Q1)",
-    [1.0, 10.0, 100.0],
+    np.array([1.0, 10.0, 100.0]),
 )
 ```
 
@@ -41,22 +43,18 @@ Z = circuits.compute_impedance(
 Z_curve_fit(circuit_str)
 ```
 
-Create a closure with signature `model(f, *params)` for SciPy fitting. The closure
-evaluates the circuit and returns a real vector of length `2 * len(f)` containing
-all real components followed by all imaginary components.
+Creates a model function `model(f, *params)` for a fit with SciPy. The model
+function calculates the impedance of the circuit. It returns a real vector with
+`2 * len(f)` values: first all real parts, then all imaginary parts.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `circuit_str` | `str` | Circuit expression captured by the returned callable. |
-
-Returns a callable that evaluates the selected circuit.
+| `circuit_str` | `str` | Circuit string for the model function. |
 
 ```python
-model = circuits.Z_curve_fit("R1|C1")
+model = circuits.Z_curve_fit("(R1|C1)")
 y = model(f, 100.0, 1e-6)
 ```
-
-Parenthesize the parallel group in normal use: `"(R1|C1)"`.
 
 ## `Z_gen`
 
@@ -64,14 +62,14 @@ Parenthesize the parallel group in normal use: `"(R1|C1)"`.
 Z_gen(circuit_string, return_type="concatenated")
 ```
 
-Create a fitting or prediction closure.
+Creates a model function `model(f, *params)` for a fit or for a simulation.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `circuit_string` | `str` | required | Circuit expression captured by the closure. |
-| `return_type` | `str` | `"concatenated"` | `"concatenated"` for a real fit vector or `"complex"` for complex impedance. |
+| `circuit_string` | `str` | necessary | Circuit string for the model function. |
+| `return_type` | `str` | `"concatenated"` | `"concatenated"`: real vector for a fit. `"complex"`: complex impedance. |
 
-Returns a callable with signature `model(f, *params)`.
+A different value of `return_type` causes a `ValueError`.
 
 ```python
 complex_model = circuits.Z_gen("R1+(R2|Q1)", return_type="complex")

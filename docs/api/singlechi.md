@@ -1,22 +1,70 @@
 # `EISFitpython.singlechi`
 
-Global-local fitting across stacked EIS datasets. The module supports all circuit
-elements listed in [Circuit models](../guides/circuit-models.md).
+This module does the global-local fit of a series of stacked spectra. It can
+use all circuit elements in [Circuit models](../guides/circuit-models.md).
 
 ```python
 from EISFitpython import singlechi
 ```
 
-## `ELEMENT_PARAM_COUNT`
+For the procedure and an example, see
+[Global-local fitting](../guides/global-local-fitting.md).
+
+## `Single_chi_report`
 
 ```python
-ELEMENT_PARAM_COUNT = {
-    "R": 1, "C": 1, "L": 1, "W": 1,
-    "Q": 2, "F": 2, "G": 2, "H": 3,
-}
+Single_chi_report(f, Z, params, Temp, circuit_str, weight_mtd="M", return_cov=False)
 ```
 
-This mapping aligns structured fit parameters and report labels.
+Does the complete global-local fit. The function prints the report, writes the
+fitted data and the report, and makes the figures.
+
+| Parameter | Description |
+|---|---|
+| `f`, `Z` | Stacked frequency array and stacked complex impedance array. |
+| `params` | Start values in the order of the circuit string. One number is a global parameter. A list with one value for each spectrum is a local parameter. |
+| `Temp` | Temperatures in degrees Celsius, one for each spectrum. |
+| `circuit_str` | Circuit string. |
+| `weight_mtd` | `"M"`, `"P"` or `"U"`. |
+| `return_cov` | If `True`, the function also returns the covariance matrix. |
+
+Returns `(popt, perror, Z_fit)`. With `return_cov=True`, it returns
+`(popt, perror, Z_fit, pcov)`. The fit uses `method="lm"` without bounds.
+
+The function writes these files:
+
+- `Single-chi_Report.txt`,
+- `S-chi_fit_data_<Temp>C.txt` for each spectrum,
+- one Nyquist figure for each spectrum,
+- one stacked Bode figure.
+
+If the fit cannot start, the function gives the error.
+
+## `Single_chi_bootstrap`
+
+```python
+Single_chi_bootstrap(
+    f, Z, params, popt, circuit_str,
+    weight_mtd="M", n_boot=1000, seed=0, noise="gaussian",
+)
+```
+
+Does the global-local fit again on synthetic data (see
+`EISFit_main.bootstrap_fit`).
+
+| Parameter | Description |
+|---|---|
+| `f`, `Z` | The data of the fit. |
+| `params` | The start values that you gave to `Single_chi_report`. They set the global and the local parameters. |
+| `popt` | The fitted parameters from `Single_chi_report`. |
+| `circuit_str`, `weight_mtd` | The same values as in `Single_chi_report`. |
+| `n_boot` | Number of fits. |
+| `seed` | Start value of the random number generator. The same value gives the same result. |
+| `noise` | `"gaussian"` or `"residual"`. |
+
+Returns an array with the shape `(n_boot, len(popt))`. The columns have the
+order of `popt`. Use the same positions as for `popt` to get the values of one
+parameter, for example for `EIS_Batchfit.C_eff(..., boot=...)`.
 
 ## `flatten_params`
 
@@ -24,16 +72,19 @@ This mapping aligns structured fit parameters and report labels.
 flatten_params(params, circuit_str=None, N_sub=None)
 ```
 
-Flatten a structured global-local parameter collection for the optimizer.
+Changes the structured start values into one flat list for the optimizer.
 
 | Parameter | Description |
 |---|---|
-| `params` | Circuit-ordered scalars and iterables. |
-| `circuit_str` | Optional numbered circuit string used to walk parameter slots. |
-| `N_sub` | Number of datasets. Iterables of exactly this length are local. |
+| `params` | Numbers and lists in the order of the circuit string. |
+| `circuit_str` | Circuit string. The function uses it to find the element of each parameter. |
+| `N_sub` | Number of spectra. |
 
-Scalars become one value. Iterables of length `N_sub` contribute every value.
-Single-value iterables provide a global starting value. Returns a Python list.
+One number gives one value. A list with `N_sub` values gives all its values. A
+list with one value gives that value. A list with a different length causes a
+`ValueError`.
+
+Returns a Python list.
 
 ## `Single_chi`
 
@@ -41,18 +92,19 @@ Single-value iterables provide a global starting value. Returns a Python list.
 Single_chi(f, *params, circuit_str, circuit_type="fit")
 ```
 
-Split a stacked frequency sweep, distribute structured parameter values to each
-dataset, evaluate the circuit, and combine the result.
+Calculates the impedance of all spectra in a stacked frequency array. The
+function divides the array into spectra and gives each spectrum its parameter
+values.
 
 | Parameter | Description |
 |---|---|
-| `f` | Concatenated frequency array. Boundaries are detected by sweep reset. |
-| `*params` | Scalars for global slots; iterables of dataset length for local slots. |
-| `circuit_str` | Circuit expression. Required keyword-only argument. |
-| `circuit_type` | `"fit"` for concatenated real/imaginary output; `"predict"` for complex output. |
+| `f` | Stacked frequency array. The function finds each spectrum by the start of its sweep. |
+| `*params` | One number for a global parameter. A list with one value for each spectrum for a local parameter. |
+| `circuit_str` | Circuit string. Give it as a keyword argument. |
+| `circuit_type` | `"fit"`: real vector for the optimizer. `"predict"`: complex impedance. |
 
-Returns a real array of length `2 * len(f)` in fit mode or a complex array of
-length `len(f)` in prediction mode.
+With `"fit"`, the function returns a real array with `2 * len(f)` values. With
+`"predict"`, it returns a complex array with `len(f)` values.
 
 ## `format_circuit_output`
 
@@ -68,55 +120,15 @@ format_circuit_output(
 )
 ```
 
-Build circuit-aware parameter and correlation tables.
+Makes the parameter table and the correlation table of the report.
 
-`param_template` contains one Boolean per circuit parameter slot: `True` means the
-slot is local and consumes `N_sub` optimized values; `False` means global and
-consumes one. `Temp` values are inserted into local labels with a `°C` suffix.
+`param_template` has one Boolean value for each circuit parameter. `True` is a
+local parameter with `N_sub` fitted values. `False` is a global parameter with
+one fitted value. The label of a local value contains its temperature in °C.
 
-Returns `(parameter_df, correlation_df)` as pandas DataFrames. The parameter table
-contains `Fit_Params`, `Value`, `Error`, and `% error`. The correlation table is
-limited to the number of generated labels and masks its diagonal and upper triangle.
-
-## `Single_chi_report`
-
-```python
-Single_chi_report(f, Z, params, Temp, circuit_str, weight_mtd="M", return_cov=False)
-```
-
-Run the complete global-local fit, format and print statistics, write per-temperature
-fitted data, generate plots, and write a report.
-
-| Parameter | Description |
-|---|---|
-| `f`, `Z` | Concatenated frequency and complex-impedance arrays. |
-| `params` | Structured circuit parameters using scalar/global and iterable/local semantics. |
-| `Temp` | Temperatures in Celsius; one per detected dataset. |
-| `circuit_str` | Numbered circuit expression. |
-| `weight_mtd` | `"M"`, `"P"`, or `"U"`. |
-
-Returns `(popt, perror, Z_fit)`, or `(popt, perror, Z_fit, pcov)` with
-`return_cov=True`. The optimization uses `method="lm"`.
-
-The function writes `Single-chi_Report.txt`, `S-chi_fit_data_<Temp>C.txt` for each
-dataset, individual Nyquist SVGs, and one stacked Bode SVG.
-
-## `Single_chi_bootstrap`
-
-```python
-Single_chi_bootstrap(
-    f, Z, params, popt, circuit_str,
-    weight_mtd="M", n_boot=1000, seed=0, noise="gaussian",
-)
-```
-
-Bootstrap refits of a global-local fit (see `EISFit_main.bootstrap_fit`). Pass the
-structured `params` used for `Single_chi_report`, which define the global and local
-parameters, and the flat `popt` it returned.
-
-Returns an array of shape `(n_boot, len(popt))` in the order of `popt`. Slice it
-like `popt` to obtain the samples of one parameter, for example for
-`EIS_Batchfit.C_eff(..., boot=...)`.
+Returns `(parameter_df, correlation_df)` as pandas DataFrames. The parameter
+table has the columns `Fit_Params`, `Value`, `Error` and `% error`. The
+correlation table shows the values below the diagonal.
 
 ## `generate_plots`
 
@@ -124,8 +136,19 @@ like `popt` to obtain the samples of one parameter, for example for
 generate_plots(f, Z, Z_fit, Temp)
 ```
 
-Split stacked data by sweep reset, create one Nyquist plot per paired temperature,
-create a stacked Bode plot, save the SVG files, and display all figures.
+Makes one Nyquist figure for each spectrum and one stacked Bode figure. The
+function saves the figures as SVG files and shows them. Give one temperature
+for each spectrum.
 
-Returns `(last_nyquist_figure, bode_figure)`. Supply one temperature value for each
-dataset.
+Returns the last Nyquist figure and the Bode figure.
+
+## `ELEMENT_PARAM_COUNT`
+
+```python
+ELEMENT_PARAM_COUNT = {
+    "R": 1, "C": 1, "L": 1, "W": 1,
+    "Q": 2, "F": 2, "G": 2, "H": 3,
+}
+```
+
+This dictionary gives the number of parameters of each element type.

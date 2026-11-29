@@ -1,9 +1,9 @@
 # Installation
 
-EISFitpython requires Python 3.9 or newer. Its runtime dependencies are NumPy,
-SciPy, Matplotlib, and pandas.
+EISFitpython needs Python 3.9 or newer. The installation also installs NumPy,
+SciPy, Matplotlib and pandas.
 
-## 📥 Install from a checkout
+## Install from the repository
 
 ```bash
 git clone https://github.com/Sheyigold/EISFitpython.git
@@ -11,56 +11,63 @@ cd EISFitpython
 python -m pip install -e .
 ```
 
-Verify the import:
+The option `-e` installs the package in editable mode. Python then loads the
+package from this folder, and a change in the source is active immediately. For
+a normal installation, do not use `-e`.
+
+Make sure that the import is correct:
 
 ```bash
 python -c "import EISFitpython; print(EISFitpython.__version__)"
 ```
 
-The expected version for this documentation is `0.5.1`.
+The command prints the version number of the package.
 
-## 🧪 Install test dependencies
+## Run the tests
 
 ```bash
 python -m pip install -e ".[test]"
-pytest
+python -m pytest tests
 ```
 
-## 📖 Build the documentation
+The tests take less than one minute. They compare the circuit calculations, the
+fit, the statistics and the derived quantities with known values. They also
+repeat the fits of the example scripts.
 
-Install the documentation dependencies declared by the `docs` extra:
+## Build this documentation
 
 ```bash
 python -m pip install -e ".[docs]"
 mkdocs serve
 ```
 
-Open the local address printed by MkDocs. To create the deployable static site:
+`mkdocs serve` prints a local address. Open it in a browser to read the pages.
+To write the pages as static HTML into the folder `site/`, run:
 
 ```bash
 mkdocs build --strict
 ```
 
-The generated HTML is written to `site/` and is not required at runtime.
+## Operation without a display
 
-## 🖥️ Non-interactive environments
-
-Plot and report functions call `matplotlib.pyplot.show()`. On a server or in CI,
-select the `Agg` backend before importing Matplotlib:
+The plot and report functions open figure windows with
+`matplotlib.pyplot.show()`. On a server, or in an automated test run, select
+the `Agg` backend of Matplotlib. This backend draws the figures without a
+window:
 
 ```bash
-MPLBACKEND=Agg pytest
+MPLBACKEND=Agg python -m pytest tests
 ```
 
-On Windows PowerShell, the equivalent is:
+In Windows PowerShell:
 
 ```powershell
 $env:MPLBACKEND = "Agg"
-pytest
+python -m pytest tests
 ```
 
-## 📁 Working-directory advice
+## Location of the output files
 
-Simulation, report, and plotting functions write output files to the process's
-current working directory. Create and enter a dedicated results directory to keep
-each run organized.
+The simulation, report and plot functions write their files into the current
+working directory. Before you start an analysis, go to a folder for its
+results. Then the files of one run do not replace the files of a different run.

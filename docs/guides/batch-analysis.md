@@ -1,9 +1,13 @@
 # Batch and Arrhenius analysis
 
-Batch fitting applies one circuit model to multiple files in sequence. The fitted
-parameters from one file become the initial values for the next file.
+A batch fit applies one circuit to a list of files, one spectrum after the
+other. From the fitted parameters, the package calculates conductivities,
+activation energies and effective capacitances.
 
-## 🧰 Sequential batch fitting
+The examples on this page use the seven spectra in `EIS_Data/Example-3-4`. The
+temperatures are 140 °C to 200 °C. Run the examples from the repository root.
+
+## Fit the spectra in sequence
 
 ```python
 import numpy as np
@@ -15,47 +19,47 @@ temperature_c = np.array([140, 150, 160, 170, 180, 190, 200])
 
 circuit = "(R1|Q1)+(R2|Q2)+Q3"
 initial = [1.8e6, 1.3e-11, 0.9, 8.2e6, 1.3e-9, 0.9, 5.7e-7, 0.6]
+UB, LB = [], []
+weight_mtd, method = "M", "lm"
 
 fit_params, fit_errors = batch.Batch_fit(
-    files,
-    initial,
-    circuit,
-    temperature_c,
-    UB=[],
-    LB=[],
-    weight_mtd="M",
-    method="lm",
-    min_value=None,
-    max_value=None,
+    files, initial, circuit, temperature_c, UB, LB, weight_mtd, method
 )
 ```
 
-The two return arrays have one row per processed file and one column per circuit
-parameter. Supply one temperature value for each file.
+`fit_params` and `fit_errors` have one row for each file and one column for
+each circuit parameter. For this circuit, column 0 is `R1`, column 1 is `Q1`
+and column 2 is `n1`.
 
-The `Temp` values are treated as Celsius for generated labels. When `min_value`
-and `max_value` are set, each spectrum is trimmed inclusively to that range.
+Obey these three rules:
 
-## 📈 Stacked Nyquist plot
+- Give one temperature for each file, in degrees Celsius.
+- Put the files in the order of the temperature. The fitted parameters of one
+  file are the start values for the next file. Thus the order of the files can
+  change the result.
+- To limit the frequency range, set `min_value` and `max_value`. You must set
+  the two values together.
+
+With `return_cov=True`, `Batch_fit` returns a third array. This array contains
+the covariance matrix of each fit.
+
+## Plot all spectra in one figure
 
 ```python
 ax = batch.Nyq_stack_plot(files, temperature_c)
 ```
 
-`Nyq_stack_plot` takes the temperatures in Celsius, like `Batch_fit`, and labels
-the curves in Kelvin. It reads
-each supported file, selects one common impedance scale, writes
-`Nyq_stackplot.svg`, displays the figure, and returns its axes.
+`Nyq_stack_plot` draws all spectra in one Nyquist plot with one common
+impedance unit. It writes `Nyq_stackplot.svg`. Give the temperatures in degrees
+Celsius. The legend shows them in kelvin.
 
-## 🌡️ Arrhenius conductivity analysis
+## Conductivity and activation energy
 
-After fitting, extract one or more resistance series:
+Get the resistances from the fit result and give them to `plot_arrhenius`:
 
 ```python
-R_bulk = fit_params[:, 0]
-R_bulk_err = fit_errors[:, 0]
-R_gb = fit_params[:, 3]
-R_gb_err = fit_errors[:, 3]
+R_bulk, R_bulk_err = fit_params[:, 0], fit_errors[:, 0]
+R_gb, R_gb_err = fit_params[:, 3], fit_errors[:, 3]
 
 conductivity, conductivity_error = batch.plot_arrhenius(
     R_values=[R_bulk, R_gb],
@@ -67,31 +71,61 @@ conductivity, conductivity_error = batch.plot_arrhenius(
 )
 ```
 
-`temp` is converted from Celsius to Kelvin by adding 273.15. `diameter` and
-`thickness` are in centimetres, resistance is in ohms, and the resulting
-conductivity is in S/cm:
+`diameter` and `thickness` are the dimensions of the pellet in centimeters. The
+function calculates the conductivity in S/cm from the resistance \(R\), the
+thickness \(l\) and the electrode area \(A\):
 
 \[
 \sigma = \frac{1}{R}\frac{l}{A},\qquad
 A = \pi\left(\frac{d}{2}\right)^2.
 \]
 
-The function uses fixed geometry uncertainties of 0.001 cm for thickness and
-0.01 cm\(^2\) for area when resistance errors are supplied. It returns lists of
-conductivity arrays and error arrays and writes an SVG plot plus a text report.
+The function adds 273.15 to each temperature to get kelvin. Then it fits a
+straight line to \(\ln(\sigma T)\) as a function of \(1000/T\).
 
-## 🔋 Effective capacitance
+For each component, the report gives:
 
-For an `R|Q` response, `C_eff` calculates:
+- the activation energy and its standard error,
+- the pre-exponential factor and its standard error,
+- the conductivity at room temperature (298.15 K) and its standard error,
+- a table of the conductivity at each temperature.
+
+The error of each conductivity value has two parts. The first part is the
+error of the resistance. The second part is a fixed error of the geometry:
+0.001 cm for the thickness and 0.01 cm² for the area.
+
+## Effective capacitance
+
+A constant phase element has no capacitance in farads. For a resistor in
+parallel with a CPE, `C_eff` calculates an effective capacitance from the three
+fitted parameters:
 
 \[
 C_\mathrm{eff} = \left(QR^{1-n}\right)^{1/n}.
 \]
 
-The fitted `R`, `Q` and `n` of one branch are strongly correlated. The uncertainty
-of the capacitance is therefore taken from bootstrap refits: every synthetic
-spectrum is fitted again and the capacitance is calculated for each refit. Pass
-the circuit, bounds, weighting and method of the `Batch_fit` call.
+The value identifies the source of an arc. A bulk response is typically in the
+picofarad range. A grain-boundary response has a larger capacitance.
+
+### The error of the capacitance
+
+The fit gives a strong correlation between \(R\), \(Q\) and \(n\) of one arc.
+If the fit gives a larger \(Q\), it gives a smaller \(n\). The two changes
+cancel in the capacitance. Thus the error of the capacitance depends on the
+method that you use for this correlation.
+
+Select one of three methods with the argument `error`:
+
+| `error` | Method | Necessary input |
+|---|---|---|
+| `"bootstrap"` | The package fits many synthetic spectra and calculates the capacitance for each fit. The error is the standard deviation of these values | `boot`: the results of `Batch_bootstrap` |
+| `"covariance"` | Error propagation with the covariance matrix of the fit | `cov`: the covariance matrices from `Batch_fit(..., return_cov=True)` |
+| `"standard"` | Error propagation with the standard errors only. This method assumes independent parameters | None |
+
+The bootstrap method and the covariance method give almost equal results. The
+standard method ignores the correlation and gives a much larger error for a
+fitted CPE. For the bulk arc at 200 °C in this example, the three methods give
+4.6 %, 3.7 % and 101 %.
 
 ```python
 boot = batch.Batch_bootstrap(
@@ -109,17 +143,20 @@ capacitance_results = batch.C_eff(
     labels=["Bulk", "Grain boundary"],
     error="bootstrap",
     boot=[
-        (boot[:, :, 0], boot[:, :, 1], boot[:, :, 2]),
-        (boot[:, :, 3], boot[:, :, 4], boot[:, :, 5]),
+        (boot[:, :, 0], boot[:, :, 1], boot[:, :, 2]),   # bulk: R1, Q1, n1
+        (boot[:, :, 3], boot[:, :, 4], boot[:, :, 5]),   # grain boundary: R2, Q2, n2
     ],
 )
 ```
 
-Each returned item is `(C, C_err)`. `C_err` is the standard deviation of the
-capacitance over the refits; the report also lists the 2.5 to 97.5 percentile
-interval.
+Give `Batch_bootstrap` the same circuit, bounds, weighting and method as
+`Batch_fit`. With 1000 fits for each spectrum, the bootstrap takes
+approximately 30 seconds for this example. The same `seed` always gives the
+same result.
 
-Two other methods can be selected instead: `error="covariance"` with the
-covariance matrices from `Batch_fit(..., return_cov=True)`, and
-`error="standard"`, the standard propagation from the standard errors alone
-(no covariance). See the API reference for the inputs of each method.
+`C_eff` returns one pair `(C, C_err)` for each component. It writes
+`Effective_Capacitance_Values.txt`. With the bootstrap method, the report also
+gives the range that contains 95 % of the fits.
+
+`Example_scripts/Example3` contains this analysis as a complete script. One
+variable in the script selects the method.
