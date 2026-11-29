@@ -1,7 +1,7 @@
 # Fitted impedance data for Data_413K
 # Temperature: 140°C
 # Frequency Range: 3.00e-02 - 1.00e+06 Hz
-# Circuit Model: (R1|Q1)+(R2|Q1)+Q2
+# Circuit Model: (R1|Q1)+(R2|Q2)+Q3
 # Freq.[Hz]		Zs'[ohm]		Zs''[ohm]
 1.000000e+06	2.220859e+04	-5.294324e+04
 6.554100e+05	3.337719e+04	-7.177051e+04
