@@ -3,7 +3,7 @@
 All notable changes to EISFitpython are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.6.0] - 2026-11-29
 
 ### Fixed
 - **Uncertainty of the effective capacitance.** `C_eff` added the relative
@@ -13,22 +13,18 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `error`: `"bootstrap"` (refits passed as `boot=`), `"covariance"` (covariance
   matrices passed as `cov=`) and `"standard"` (first-order propagation for
   independent parameters). Without a method, no error is reported.
-
 - **R-squared.** The residual sum of squares was weighted but the total sum of
   squares was not, so R-squared and adjusted R-squared were 1.000000 for any
   weighted fit. Both sums now use the same weights.
-
 - **Arrhenius analysis.** The error of the pre-exponential factor was printed
   as `exp(intercept_stderr)`, a factor near 1, in place of the standard error
   `a0 * intercept_stderr`. Celsius is now converted to Kelvin with 273.15
   (was 273) and room temperature is 298.15 K (was 298), which shifts the
   activation energies by about +0.0005 eV.
-
 - **Electric modulus plot.** The real and imaginary parts were exchanged: the
   curve labelled `-M''` was `M'` and the curve labelled `M'` was `M''`.
   `modulus_plot` now uses `M* = j*omega*C0*Z*` and labels the imaginary part
   `M''`. The magnitude was already correct.
-
 - **Nested circuits.** The circuit parser split a circuit string at every `+`
   before it looked at the parentheses. A series branch inside a parallel group,
   for example `R1|(R2+R3)` or the Randles circuit `R0+(Q1|(R1+W1))`, was
@@ -67,6 +63,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `test_singlechi.py`) and `test_examples.py`, which repeats the fits of
   Examples 2 to 4 and compares them with the stored reports. Run it with
   `python -m pytest tests`.
+- The README is shorter and the documentation is rewritten in short, plain
+  sentences. The theoretical background is now a page of the documentation.
 - Examples 3 and 4 select the method for the capacitance uncertainty with one
   variable (`error_method`); the default is 1000 bootstrap refits.
 
