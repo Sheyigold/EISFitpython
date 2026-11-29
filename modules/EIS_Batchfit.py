@@ -32,9 +32,13 @@ from EISFitpython import circuit_main as Eqc
 
 
 
-def Batch_fit(files, params, circuit, Temp, UB, LB, weight_mtd, method, single_chi='No', min_value=None, max_value=None):
+def Batch_fit(files, params, circuit, Temp, UB, LB, weight_mtd, method, single_chi='No', min_value=None, max_value=None, return_cov=False):
     """
     Perform batch fitting of EIS data for multiple files with equivalent circuit models.
+
+    Returns the fitted parameters and their standard errors, one row per file.
+    With return_cov=True the covariance matrix of every fit is returned as a
+    third array of shape (number of files, number of parameters, number of parameters).
     """
 
     # Initialize main report storage
@@ -44,6 +48,7 @@ def Batch_fit(files, params, circuit, Temp, UB, LB, weight_mtd, method, single_c
         results = []
         all_params = []
         all_fit_perror = []
+        all_fit_pcov = []
         all_freq = []
         all_Z = []
         all_Z_fit = []
@@ -86,7 +91,7 @@ def Batch_fit(files, params, circuit, Temp, UB, LB, weight_mtd, method, single_c
             fit_output = StringIO()
             original_stdout = sys.stdout
             sys.stdout = fit_output
-            params, fit_perror = fit.fit_report(f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi)
+            params, fit_perror, fit_pcov = fit.fit_report(f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi, return_cov=True)
             sys.stdout = original_stdout
             
             # Get fit results and display/store them
@@ -125,6 +130,7 @@ def Batch_fit(files, params, circuit, Temp, UB, LB, weight_mtd, method, single_c
             results.append((params, fit_perror))
             all_params.append(params)
             all_fit_perror.append(fit_perror)
+            all_fit_pcov.append(fit_pcov)
             all_freq.append(f)
             all_Z.append(Z)
             all_Z_fit.append(Z_fit)
@@ -183,8 +189,69 @@ def Batch_fit(files, params, circuit, Temp, UB, LB, weight_mtd, method, single_c
             f.write(report_content)
             
         print(f"\nComplete batch analysis results have been saved to: {os.path.abspath(report_file)}")
-    
+
+    if return_cov:
+        return np.array(all_params), np.array(all_fit_perror), np.array(all_fit_pcov)
     return np.array(all_params), np.array(all_fit_perror)
+
+
+def Batch_bootstrap(files, fit_params, circuit, UB, LB, weight_mtd, method, n_boot=1000, seed=0,
+                    noise='gaussian', min_value=None, max_value=None):
+    """
+    Bootstrap refits for every file of a batch fit.
+
+    Calls EISFit_main.bootstrap_fit for each spectrum with the parameters that
+    Batch_fit returned for it. Use the same circuit, bounds, weighting, method
+    and frequency limits as in the Batch_fit call.
+
+    Parameters:
+    -----------
+    files : list
+        Data files, in the same order as in Batch_fit
+    fit_params : array, shape (number of files, number of parameters)
+        Fitted parameters returned by Batch_fit
+    circuit, UB, LB, weight_mtd, method, min_value, max_value :
+        Same meaning as in Batch_fit
+    n_boot : int, optional
+        Number of refits per spectrum (default: 1000)
+    seed : int, optional
+        Seed of the random number generator; spectrum i uses seed + i
+    noise : str, optional
+        'gaussian' (default) or 'residual', see EISFit_main.bootstrap_fit
+
+    Returns:
+    --------
+    samples : array, shape (n_boot, number of files, number of parameters)
+        Refitted parameters. samples[:, i, j] is the distribution of
+        parameter j for file i.
+    """
+    fit_params = np.atleast_2d(fit_params)
+    if len(files) != len(fit_params):
+        raise ValueError('fit_params must have one row per file')
+
+    samples = []
+    for i, filename in enumerate(files):
+        file_extension = os.path.splitext(filename)[1].lower()
+        if file_extension == '.txt':
+            try:
+                data = dt.readNEISYS(filename)
+            except Exception:
+                data = dt.readTXT(filename)
+        elif file_extension == '.csv':
+            data = dt.readCSV(filename)
+        else:
+            raise ValueError(f"Unsupported file extension: {file_extension}")
+
+        if min_value is not None and max_value is not None:
+            f, Z = dt.trim_data(data[0], data[1], fmin=min_value, fmax=max_value)
+        else:
+            f, Z = data
+
+        samples.append(fit.bootstrap_fit(f, Z, fit_params[i], circuit, UB, LB,
+                                         weight_mtd=weight_mtd, method=method,
+                                         n_boot=n_boot, seed=seed + i, noise=noise))
+
+    return np.stack(samples, axis=1)
 
 def Nyq_stack_plot(files, Temp):
     """Creates a stacked Nyquist plot of multiple impedance spectra."""
@@ -409,10 +476,26 @@ def plot_arrhenius(R_values, R_err=None, temp=None, diameter=None, thickness=Non
     
     return conductivities, conductivity_errors
 
-def C_eff(R_arrays, R_err_arrays, Q_arrays, Q_err_arrays, n_arrays, n_err_arrays, T, labels=None):
+def C_eff(R_arrays, R_err_arrays, Q_arrays, Q_err_arrays, n_arrays, n_err_arrays, T, labels=None,
+          error=None, boot=None, cov=None):
     """
     Calculate effective capacitance from multiple CPE components.
-    
+
+    C = (Q * R**(1 - n))**(1 / n) for a resistance in parallel with a CPE.
+
+    The fitted R, Q and n of one branch are strongly correlated, so the
+    uncertainty of C depends on how this correlation is treated. One of three
+    methods is selected with the argument error:
+
+    'bootstrap'  : C is calculated for every bootstrap refit (boot); the error
+                   is the standard deviation of these values.
+    'covariance' : first-order error propagation with the covariance matrix of
+                   the fit (cov).
+    'standard'   : first-order error propagation from the standard errors of
+                   R, Q and n alone. The parameters are treated as independent
+                   (no covariance terms), which overestimates the error when
+                   Q and n are correlated.
+
     Parameters:
     -----------
     R_arrays : list of arrays
@@ -431,12 +514,44 @@ def C_eff(R_arrays, R_err_arrays, Q_arrays, Q_err_arrays, n_arrays, n_err_arrays
         Temperature values in Celsius
     labels : list, optional
         Labels for different components (default: ['Component 1', 'Component 2', ...])
-    
+    error : str, optional
+        Method for the error of C: 'bootstrap', 'covariance' or 'standard'.
+        If not given, 'bootstrap' is used when boot is passed, else
+        'covariance' when cov is passed, else no error is calculated.
+    boot : list of tuples, optional
+        Needed for error='bootstrap'. One (R_samples, Q_samples, n_samples)
+        tuple per component, taken from Batch_bootstrap or
+        Single_chi_bootstrap. Each array has shape
+        (n_boot, number of temperatures); a parameter shared by all
+        temperatures has shape (n_boot,). The report also gives the 2.5 and
+        97.5 percentiles of C.
+    cov : list of arrays, optional
+        Needed for error='covariance'. One covariance array per component,
+        ordered (R, Q, n), with shape (number of temperatures, 3, 3) or
+        (3, 3). C_err = sqrt(g^T cov g), where g is the gradient of C.
+
+    For error='standard' only the standard errors are used:
+        C_err = C * sqrt((Q_err/(n*Q))**2 + ((1-n)*R_err/(n*R))**2
+                         + (ln(Q*R)*n_err/n**2)**2)
+
     Returns:
     --------
     list of tuples
-        List of (C, C_err) pairs for each component
+        List of (C, C_err) pairs for each component. C_err is NaN when
+        no error method is selected.
     """
+    if error is None:
+        if boot is not None:
+            error = 'bootstrap'
+        elif cov is not None:
+            error = 'covariance'
+    elif error not in ('bootstrap', 'covariance', 'standard'):
+        raise ValueError("error must be 'bootstrap', 'covariance' or 'standard'")
+    if error == 'bootstrap' and boot is None:
+        raise ValueError("error='bootstrap' needs the refits in boot=")
+    if error == 'covariance' and cov is None:
+        raise ValueError("error='covariance' needs the covariance matrices in cov=")
+
     output = StringIO()
     old_stdout = sys.stdout
     sys.stdout = output
@@ -452,11 +567,17 @@ def C_eff(R_arrays, R_err_arrays, Q_arrays, Q_err_arrays, n_arrays, n_err_arrays
         # Store results
         all_results = []
         
+        n_components = min(len(R_arrays), len(Q_arrays), len(n_arrays))
+        boot = [None] * n_components if boot is None else list(boot)
+        cov = [None] * n_components if cov is None else list(cov)
+        if len(boot) < n_components or len(cov) < n_components:
+            raise ValueError('boot and cov need one entry per component')
+
         # Process each component
-        for R, R_err, Q, Q_err, n, n_err, label in zip(
-            R_arrays, R_err_arrays, Q_arrays, Q_err_arrays, 
-            n_arrays, n_err_arrays, labels):
-            
+        for R, R_err, Q, Q_err, n, n_err, label, boot_i, cov_i in zip(
+            R_arrays, R_err_arrays, Q_arrays, Q_err_arrays,
+            n_arrays, n_err_arrays, labels, boot, cov):
+
             print(f"\n{label} Analysis:")
             print("-" * 70)
             
@@ -469,23 +590,74 @@ def C_eff(R_arrays, R_err_arrays, Q_arrays, Q_err_arrays, n_arrays, n_err_arrays
             n_err = np.atleast_1d(n_err)
             T_kelvin = np.atleast_1d(T) + 273
             
-            # Compute effective capacitance and its error
+            # Compute effective capacitance
             with np.errstate(divide='ignore', invalid='ignore'):
                 C = np.where(n != 0, (Q * R**(1 - n))**(1 / n), 0)
-                C_err = np.where((Q != 0) & (n != 0) & (R != 0),
-                                C * ((Q_err / Q) + (n_err / n) + (R_err / R)),
-                                np.inf)
-            
+            C = np.atleast_1d(C).astype(float)
+            C_err = np.full(C.shape, np.nan)
+            C_low = C_high = None
+            Rb, Qb, nb = np.broadcast_arrays(R, Q, n, C)[:3]
+
+            # Standard first-order propagation, R, Q and n treated as independent
+            if error == 'standard':
+                with np.errstate(divide='ignore', invalid='ignore'):
+                    C_err = C * np.sqrt((Q_err / (nb * Qb))**2
+                                        + ((1 - nb) * R_err / (nb * Rb))**2
+                                        + (np.log(Qb * Rb) * n_err / nb**2)**2)
+
+            # First-order propagation with the covariance matrix of (R, Q, n)
+            elif error == 'covariance':
+                cov_i = np.asarray(cov_i, dtype=float)
+                if cov_i.shape[-2:] != (3, 3):
+                    raise ValueError('each cov entry must have shape (3, 3) or (number of temperatures, 3, 3)')
+                cov_i = np.broadcast_to(cov_i, C.shape + (3, 3))
+                with np.errstate(divide='ignore', invalid='ignore'):
+                    gradient = np.stack([C * (1 - nb) / (nb * Rb),
+                                         C / (nb * Qb),
+                                         -C * np.log(Qb * Rb) / nb**2], axis=-1)
+                    C_err = np.sqrt(np.einsum('ti,tij,tj->t', gradient, cov_i, gradient))
+
+            # Bootstrap: C of every refit
+            elif error == 'bootstrap':
+                R_s, Q_s, n_s = [np.asarray(a, dtype=float) for a in boot_i]
+                R_s, Q_s, n_s = [a[:, None] if a.ndim == 1 else a for a in (R_s, Q_s, n_s)]
+                with np.errstate(divide='ignore', invalid='ignore'):
+                    C_s = (Q_s * R_s**(1 - n_s))**(1 / n_s)
+                C_s = np.where(np.isfinite(C_s), C_s, np.nan)
+                C_s = np.broadcast_to(C_s, (C_s.shape[0],) + C.shape)
+                n_refits = C_s.shape[0]
+                n_valid = np.sum(np.isfinite(C_s), axis=0)
+                C_err = np.nanstd(C_s, axis=0, ddof=1)
+                C_low, C_high = np.nanpercentile(C_s, [2.5, 97.5], axis=0)
+
             # Print results for this component
             print(f"\nCapacitance values for {label}:")
-            print("Temperature (K)    Capacitance (F)    Error (F)      % Error")
-            print("=" * 70)
-            
-            for ti, Ci, err in zip(T_kelvin, C, C_err):
+            if error == 'bootstrap':
+                print(f"Error: standard deviation of {n_refits} bootstrap refits; "
+                      "interval: 2.5 to 97.5 percentile")
+                if np.any(n_valid < n_refits):
+                    print(f"Refits without a valid capacitance: up to {n_refits - n_valid.min()} per temperature")
+            elif error == 'covariance':
+                print("Error: first-order propagation with the parameter covariance matrix")
+            elif error == 'standard':
+                print("Error: standard first-order propagation (independent parameters, no covariance)")
+            else:
+                print("Error: not calculated (select error='bootstrap', 'covariance' or 'standard')")
+
+            header = "Temperature (K)    Capacitance (F)    Error (F)      % Error"
+            if error == 'bootstrap':
+                header += "    95 % interval (F)"
+            print(header)
+            print("=" * max(70, len(header)))
+
+            for i, (ti, Ci, err) in enumerate(zip(T_kelvin, C, C_err)):
                 percent_error = (err / Ci) * 100 if Ci != 0 else float('inf')
-                print(f"{ti:8.1f}         {Ci:.3e}       {err:.3e}    {percent_error:8.2f}")
-            print("-" * 70)
-            
+                line = f"{ti:8.1f}         {Ci:.3e}       {err:.3e}    {percent_error:8.2f}"
+                if error == 'bootstrap':
+                    line += f"    {C_low[i]:.3e} - {C_high[i]:.3e}"
+                print(line)
+            print("-" * max(70, len(header)))
+
             all_results.append((C, C_err))
         
     finally:

@@ -270,9 +270,9 @@ Tools for analyzing multiple datasets, especially temperature-dependent studies.
      * Percent error
    - Handles both single and multiple temperature points
 
-4. `C_eff(R, R_err, Q, Q_err, n, n_err, T)`
+4. `C_eff(R, R_err, Q, Q_err, n, n_err, T, error=None, boot=None, cov=None)`
    - Calculates effective capacitance from CPE parameters
-   - Includes error propagation
+   - Uncertainty by a selectable method: `error='bootstrap'` (refits from `Batch_bootstrap` or `Single_chi_bootstrap`), `'covariance'` or `'standard'`
    - Useful for analyzing non-ideal capacitive behavior
 
 ### 5. Advanced Analysis Module (singlechi.py)

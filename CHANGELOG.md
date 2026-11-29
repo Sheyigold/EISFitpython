@@ -3,6 +3,29 @@
 All notable changes to EISFitpython are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Uncertainty of the effective capacitance.** `C_eff` added the relative
+  standard errors of `Q`, `n` and `R`. This ignores how strongly each parameter
+  acts on `C` and that the three are correlated, and it overestimated the
+  uncertainty many times over. `C_eff` now offers three methods, selected with
+  `error`: `"bootstrap"` (refits passed as `boot=`), `"covariance"` (covariance
+  matrices passed as `cov=`) and `"standard"` (first-order propagation for
+  independent parameters). Without a method, no error is reported.
+
+### Added
+- `EISFit_main.bootstrap_fit`, `EIS_Batchfit.Batch_bootstrap` and
+  `singlechi.Single_chi_bootstrap`: refits of synthetic spectra that return the
+  distribution of the fitted parameters.
+- The covariance matrix of a fit is available as `fit_stats["pcov"]` from
+  `EISFit`, and through `return_cov=True` in `fit_report`, `Batch_fit` and
+  `Single_chi_report`.
+
+### Changed
+- Examples 3 and 4 select the method for the capacitance uncertainty with one
+  variable (`error_method`); the default is 1000 bootstrap refits.
+
 ## [0.5.0] - 2026-06-13
 
 Backward-compatible minor release. Two correctness fixes for the global-local

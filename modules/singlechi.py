@@ -258,7 +258,73 @@ def format_circuit_output(popt, perror, CorrM, circuit_str, N_sub, Temp, param_t
 
 
 
-def Single_chi_report(f, Z, params, Temp, circuit_str, weight_mtd='M'):
+def Single_chi_bootstrap(f, Z, params, popt, circuit_str, weight_mtd='M', n_boot=1000, seed=0,
+                         noise='gaussian'):
+    """
+    Bootstrap refits of a global-local fit.
+
+    Refits synthetic copies of the complete stacked dataset with the same
+    global/local parameter structure as Single_chi_report (see
+    EISFit_main.bootstrap_fit for the procedure).
+
+    Parameters:
+    ----------
+    f, Z : array-like
+        Stacked frequency and impedance data, as passed to Single_chi_report
+    params : tuple
+        The structured parameters passed to Single_chi_report (they define
+        which parameters are global and which are local)
+    popt : array-like
+        Fitted flat parameter vector returned by Single_chi_report
+    circuit_str : str
+        Circuit string (e.g. "(R1|Q1)+(R2|Q2)+Q3")
+    weight_mtd : str, optional
+        Weighting method used in the fit (default: 'M')
+    n_boot : int, optional
+        Number of refits (default: 1000)
+    seed : int, optional
+        Seed of the random number generator
+    noise : str, optional
+        'gaussian' (default) or 'residual'
+
+    Returns:
+    -------
+    array, shape (n_boot, len(popt))
+        Refitted parameters in the same order as popt.
+    """
+    sublist, _ = dt.split_array(f, Z=None, split_freq=np.max(f))
+    N_sub = len(sublist)
+
+    param_template = []
+    for p in params:
+        if hasattr(p, '__iter__') and not isinstance(p, (str, bytes)):
+            param_template.append(len(p) == N_sub)
+        else:
+            param_template.append(False)
+
+    def circuit_callable(f, *flat_params):
+        idx = 0
+        structured_params = []
+        for is_per_sublist in param_template:
+            if is_per_sublist:
+                structured_params.append(flat_params[idx:idx+N_sub])
+                idx += N_sub
+            else:
+                structured_params.append(flat_params[idx])
+                idx += 1
+        return Single_chi(f, *structured_params, circuit_str=circuit_str, circuit_type='fit')
+
+    return fit.bootstrap_fit(
+        f, Z, popt, circuit_callable,
+        UB=None, LB=None,
+        weight_mtd=weight_mtd, method='lm',
+        single_chi='Yes',
+        n_boot=n_boot, seed=seed, noise=noise,
+        groups=[len(s) for s in sublist]
+    )
+
+
+def Single_chi_report(f, Z, params, Temp, circuit_str, weight_mtd='M', return_cov=False):
     """
     Run fitting routine with circuit-aware parameter printing.
 
@@ -276,11 +342,14 @@ def Single_chi_report(f, Z, params, Temp, circuit_str, weight_mtd='M'):
         Circuit string (e.g. "(R1|Q1)+(R2|Q2)+Q3")
     weight_mtd : str, optional
         Weighting method for fitting (default: 'M')
+    return_cov : bool, optional
+        If True, also return the covariance matrix of the fitted parameters
 
     Returns:
     -------
     tuple
         (popt, perror, Z_fit) - Optimized parameters, errors and fitted impedance.
+        With return_cov=True: (popt, perror, Z_fit, pcov).
     """
     report_content = []
 
@@ -473,6 +542,8 @@ def Single_chi_report(f, Z, params, Temp, circuit_str, weight_mtd='M'):
         print(f"Error during analysis: {str(e)}")
         return None, None, None, None, None
 
+    if return_cov:
+        return popt, perror, Z_fit, fit_stats['pcov']
     return popt, perror, Z_fit
 
 def generate_plots(f, Z, Z_fit, Temp):

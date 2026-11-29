@@ -72,13 +72,44 @@ Returns:
 (fit_stats, popt, perror, CorrMat)
 ```
 
-- `fit_stats` is a dictionary of residual and regression statistics.
+- `fit_stats` is a dictionary of residual and regression statistics. The
+  covariance matrix of the fitted parameters is stored as `fit_stats["pcov"]`.
 - `popt` is the optimized parameter vector.
 - `perror` is `sqrt(diag(pcov))`.
 - `CorrMat` is the parameter correlation matrix.
 
 The returned values provide the optimized parameters, their standard errors, and
 their correlation structure.
+
+## `bootstrap_fit`
+
+```python
+bootstrap_fit(
+    f, Z, popt, circuit, UB, LB,
+    weight_mtd="M", method="lm", single_chi="No",
+    n_boot=1000, seed=0, noise="gaussian", groups=None,
+)
+```
+
+Refit synthetic spectra to obtain the sampling distribution of the fitted
+parameters. Each synthetic spectrum is the fitted model plus noise of the size
+found in the fit residuals. It is fitted with the same circuit, weighting and
+optimizer as the data, starting from `popt`.
+
+| Parameter | Description |
+|---|---|
+| `f`, `Z` | The fitted data. |
+| `popt` | Fitted parameters from `EISFit` or `fit_report`. |
+| `circuit`, `UB`, `LB`, `weight_mtd`, `method`, `single_chi` | As in `EISFit`. |
+| `n_boot` | Number of refits. |
+| `seed` | Seed of the random number generator; the same seed gives the same result. |
+| `noise` | `"gaussian"`: normal noise scaled with the fit weights and the reduced chi-squared. `"residual"`: weighted residuals drawn with replacement as real/imaginary pairs. |
+| `groups` | Point counts of the spectra in a stacked dataset; residuals are then drawn within each spectrum. |
+
+Returns an array of shape `(n_boot, n_params)`. A refit that does not converge
+is a row of NaN. A quantity derived from several parameters can be calculated
+for every row, which carries the correlation between the parameters through
+without a propagation formula (see `EIS_Batchfit.C_eff`).
 
 ## `circuit_components`
 
@@ -100,11 +131,12 @@ evaluation can still recognize their element letter.
 ## `fit_report`
 
 ```python
-fit_report(f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi)
+fit_report(f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi, return_cov=False)
 ```
 
 Run `EISFit`, print fit statistics, a circuit-aware parameter table, and a lower
-triangular correlation matrix. Returns `(popt, perror)` for a standard circuit fit.
+triangular correlation matrix. Returns `(popt, perror)` for a standard circuit fit,
+or `(popt, perror, pcov)` with `return_cov=True`.
 
 The function changes pandas' process-wide display options while formatting the
 report.

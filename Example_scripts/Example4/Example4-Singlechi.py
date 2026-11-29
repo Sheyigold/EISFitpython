@@ -65,7 +65,10 @@ n3 = [0.5 for _ in range(N_sub)]       # CPE exponent
 params = (R1, Q1, n1, R2, Q2, n2, Q3, n3)
 
 # Perform fitting and generate reports
-fit_params, fit_perror, Z_fit = sc.Single_chi_report(f, Z, params, Temp, circuit_str,weight_mtd='M')
+# return_cov=True also returns the covariance matrix of the fit
+# (used below for the uncertainty of the effective capacitance)
+fit_params, fit_perror, Z_fit, fit_pcov = sc.Single_chi_report(f, Z, params, Temp, circuit_str,
+                                                               weight_mtd='M', return_cov=True)
 
 #%% Arrhenius Plot Analysis
 # Extract resistance components
@@ -107,10 +110,45 @@ n_values = [fit_params[8], fit_params[23:30]]
 n_errors = [fit_perror[8], fit_perror[23:30]]
 
 
-# Example usage with your data:
+# Uncertainty of the effective capacitance
+# ----------------------------------------
+# R, Q and n of one branch are strongly correlated, so the error of C depends
+# on how the correlation is treated. Choose one of three methods:
+#
+#   'bootstrap'  : synthetic copies of the complete stacked dataset are fitted
+#                  again with the same global and local parameters and C is
+#                  calculated for every refit; the spread of these values is
+#                  the error. No propagation formula is needed.
+#                  1000 refits of the stacked dataset take a few minutes.
+#   'covariance' : error propagation with the covariance matrix of the fit.
+#   'standard'   : standard error propagation from the standard errors of
+#                  R, Q and n alone. It treats the parameters as independent
+#                  and gives a much larger error when Q and n are correlated.
+error_method = 'bootstrap'
+
+boot_values = None
+cov_values = None
+
+if error_method == 'bootstrap':
+    boot = sc.Single_chi_bootstrap(f, Z, params, fit_params, circuit_str, weight_mtd='M',
+                                   n_boot=1000, seed=0)
+    boot_values = [(boot[:, 0:7], boot[:, 7], boot[:, 8]),            # bulk: R1 (local), Q1, n1 (global)
+                   (boot[:, 9:16], boot[:, 16:23], boot[:, 23:30])]   # grain boundary: R2, Q2, n2
+
+elif error_method == 'covariance':
+    # one 3 x 3 block (R, Q, n) per temperature and branch, taken from the
+    # joint covariance matrix; the indices follow the order of fit_params
+    def cov_block(i_R, i_Q, i_n):
+        idx = [i_R, i_Q, i_n]
+        return fit_pcov[np.ix_(idx, idx)]
+
+    cov_values = [np.array([cov_block(i, 7, 8) for i in range(N_sub)]),                 # bulk
+                  np.array([cov_block(9 + i, 16 + i, 23 + i) for i in range(N_sub)])]   # grain boundary
+
 labels = ['Bulk', 'Grain Boundary']
-results = ebf.C_eff(R_values, R_errors, Q_values, Q_errors, 
-                n_values, n_errors, T, labels=labels)
+results = ebf.C_eff(R_values, R_errors, Q_values, Q_errors,
+                n_values, n_errors, T, labels=labels,
+                error=error_method, boot=boot_values, cov=cov_values)
 
 # Access results
 bulk_C, bulk_C_err = results[0]

@@ -57,8 +57,10 @@ UB = []  # Upper bounds
 LB = []  # Lower bounds
 
 # Perform batch fitting of all files
-fit_params, fit_perror = ebf.Batch_fit(filenames, params, circuit,  Temp, UB, LB, weight_mtd, method, 
-                                      single_chi='No', min_value=None, max_value=None)
+# return_cov=True also returns the covariance matrix of every fit
+# (used below for the uncertainty of the effective capacitance)
+fit_params, fit_perror, fit_pcov = ebf.Batch_fit(filenames, params, circuit,  Temp, UB, LB, weight_mtd, method,
+                                      single_chi='No', min_value=None, max_value=None, return_cov=True)
 
 # %%
 # Extract fitted resistance parameters for different components
@@ -114,10 +116,38 @@ n_values = [nb, ngb]
 n_errors = [nb_err, ngb_err]
 
 
-# Example usage with your data:
+# Uncertainty of the effective capacitance
+# ----------------------------------------
+# R, Q and n of one branch are strongly correlated, so the error of C depends
+# on how the correlation is treated. Choose one of three methods:
+#
+#   'bootstrap'  : synthetic spectra are fitted again and C is calculated for
+#                  every refit; the spread of these values is the error.
+#                  No propagation formula is needed (1000 refits per spectrum).
+#   'covariance' : error propagation with the covariance matrix of the fit.
+#   'standard'   : standard error propagation from the standard errors of
+#                  R, Q and n alone. It treats the parameters as independent
+#                  and gives a much larger error when Q and n are correlated.
+error_method = 'bootstrap'
+
+boot_values = None
+cov_values = None
+
+if error_method == 'bootstrap':
+    boot = ebf.Batch_bootstrap(filenames, fit_params, circuit, UB, LB, weight_mtd, method,
+                               n_boot=1000, seed=0)
+    boot_values = [(boot[:, :, 0], boot[:, :, 1], boot[:, :, 2]),   # bulk: R1, Q1, n1
+                   (boot[:, :, 3], boot[:, :, 4], boot[:, :, 5])]   # grain boundary: R2, Q2, n2
+
+elif error_method == 'covariance':
+    # one 3 x 3 block (R, Q, n) per temperature and branch
+    cov_values = [fit_pcov[:, 0:3, 0:3],    # bulk: R1, Q1, n1
+                  fit_pcov[:, 3:6, 3:6]]    # grain boundary: R2, Q2, n2
+
 labels = ['Bulk', 'Grain Boundary']
-results = ebf.C_eff(R_values, R_errors, Q_values, Q_errors, 
-                n_values, n_errors, T, labels=labels)
+results = ebf.C_eff(R_values, R_errors, Q_values, Q_errors,
+                n_values, n_errors, T, labels=labels,
+                error=error_method, boot=boot_values, cov=cov_values)
 
 # Access results
 #bulk_C, bulk_C_err = results[0]

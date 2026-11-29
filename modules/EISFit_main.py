@@ -33,10 +33,11 @@ from scipy import stats
 import re
 import os
 import sys
+import warnings
 from io import StringIO
 
 
-#Custom libraries 
+#Custom libraries
 from EISFitpython import circuit_main as Eqc
 from EISFitpython import data_extraction as dt
 
@@ -159,15 +160,14 @@ def EISFit(f, Z, params, circuit, UB, LB, weight_mtd='M', method='lm', single_ch
     Returns:
     --------
     fit_stats : dict
-        Dictionary containing all fit statistics
+        Dictionary containing all fit statistics. The covariance matrix of
+        the fitted parameters is stored under the key 'pcov'.
     popt : array
         Optimized parameters
     perror : array
         Standard errors of parameters
     CorrMat : array
         Correlation matrix
-    pcov : array
-        Covariance matrix
     """
     
     # Set up weighting based on specified method
@@ -261,10 +261,115 @@ def EISFit(f, Z, params, circuit, UB, LB, weight_mtd='M', method='lm', single_ch
         'dof': dof,
         'conf_intervals': conf_intervals,
         'N_points': N,
-        'N_params': pn
+        'N_params': pn,
+        'pcov': pcov
     }
 
     return fit_stats, popt, perror, CorrMat
+
+
+def bootstrap_fit(f, Z, popt, circuit, UB, LB, weight_mtd='M', method='lm', single_chi='No',
+                  n_boot=1000, seed=0, noise='gaussian', groups=None):
+    """
+    Refit synthetic spectra to obtain the sampling distribution of the fitted parameters.
+
+    Each synthetic spectrum is the fitted model plus noise of the size found in
+    the fit residuals. It is fitted with the same circuit, weighting and
+    optimizer as the original data, starting from the fitted parameters. A
+    quantity derived from several parameters (for example an effective
+    capacitance) can then be calculated for every refit, so that the
+    correlation between the parameters is carried through without an explicit
+    propagation formula.
+
+    Parameters:
+    -----------
+    f, Z : array-like
+        Frequency values and complex impedance of the fitted data
+    popt : array-like
+        Fitted parameters (as returned by EISFit or fit_report)
+    circuit, UB, LB, weight_mtd, method, single_chi :
+        Same meaning as in EISFit
+    n_boot : int, optional
+        Number of refits (default: 1000)
+    seed : int, optional
+        Seed of the random number generator; the same seed gives the same result
+    noise : str, optional
+        'gaussian' : normally distributed noise scaled with the fit weights
+                     and the reduced chi-squared (default)
+        'residual' : the weighted residuals of the fit, drawn with replacement
+                     as real/imaginary pairs
+    groups : list of int, optional
+        Number of points of each spectrum in a stacked dataset. With
+        noise='residual' the residuals are drawn within each spectrum.
+
+    Returns:
+    --------
+    samples : array, shape (n_boot, number of parameters)
+        Refitted parameters. A refit that does not converge is a row of NaN.
+    """
+    f = np.asarray(f)
+    Z = np.asarray(Z)
+    popt = np.asarray(popt, dtype=float)
+    n_pts = len(f)
+
+    # Same weights as in EISFit
+    if weight_mtd == 'M':
+        weight = np.hstack([np.abs(Z), np.abs(Z)])
+    elif weight_mtd == 'P':
+        weight = np.abs(np.hstack([Z.real, Z.imag]))
+    elif weight_mtd == 'U':
+        weight = np.ones(2 * n_pts)
+    else:
+        raise ValueError('Please specify weighting method using M, P, or U')
+
+    if single_chi == 'No':
+        model = Eqc.Z_curve_fit(circuit)
+    elif single_chi == 'Yes':
+        model = circuit
+    else:
+        raise ValueError("single_chi must be 'Yes' or 'No'")
+
+    Z_model = np.asarray(model(f, *popt), dtype=float)
+    residuals = (np.hstack([Z.real, Z.imag]) - Z_model) / weight
+    dof = 2 * n_pts - len(popt)
+    if dof <= 0:
+        raise ValueError('bootstrap_fit needs more data points than parameters')
+
+    if noise == 'gaussian':
+        scale = np.sqrt(np.sum(residuals**2) / dof)
+    elif noise == 'residual':
+        if groups is None:
+            groups = [n_pts]
+        if sum(groups) != n_pts:
+            raise ValueError('groups must add up to the number of data points')
+        edges = np.cumsum([0] + list(groups))
+        pairs = np.column_stack([residuals[:n_pts], residuals[n_pts:]])
+        for start, stop in zip(edges[:-1], edges[1:]):
+            pairs[start:stop] -= pairs[start:stop].mean(axis=0)
+        pairs *= np.sqrt(2 * n_pts / dof)
+    else:
+        raise ValueError("noise must be 'gaussian' or 'residual'")
+
+    rng = np.random.default_rng(seed)
+    samples = np.full((n_boot, len(popt)), np.nan)
+
+    for i in range(n_boot):
+        if noise == 'gaussian':
+            Z_synthetic = Z_model + scale * weight * rng.standard_normal(2 * n_pts)
+        else:
+            pick = np.hstack([rng.integers(start, stop, stop - start)
+                              for start, stop in zip(edges[:-1], edges[1:])])
+            Z_synthetic = Z_model + weight * np.hstack([pairs[pick, 0], pairs[pick, 1]])
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                samples[i], _ = curve_fit(model, f, Z_synthetic, p0=popt, sigma=weight,
+                                          bounds=(LB, UB), method=method,
+                                          maxfev=20000, ftol=1E-15)
+        except (RuntimeError, ValueError):
+            continue
+
+    return samples
 
 
 # Extract component names from the circuit string
@@ -273,21 +378,25 @@ def circuit_components(circuit_str):
         """
         return re.findall(r'[RCLQWFGH]\d+', circuit_str)
 
-def fit_report(f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi):
+def fit_report(f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi, return_cov=False):
     """
     Generate a comprehensive report of the EIS fitting results.
-    
+
     Parameters:
     -----------
-    f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi : 
+    f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi :
         Same parameters as EISFit function
-        
+    return_cov : bool, optional
+        If True, also return the covariance matrix of the fitted parameters
+
     Returns:
     --------
     popt : array
         Optimized parameters
     perror : array
         Standard errors of parameters
+    pcov : array
+        Covariance matrix (only if return_cov is True)
     """
     # Get fit results
     fit_stats, popt, perror, CM= EISFit(f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi)
@@ -369,7 +478,9 @@ def fit_report(f, Z, params, circuit, UB, LB, weight_mtd, method, single_chi):
         print("\n")
     else:
         raise ValueError('fit_report is only meant for Single_chi = NO')
-        
+
+    if return_cov:
+        return popt, perror, fit_stats['pcov']
     return popt, perror
 
 def nyquistPlot(ax, Z, param_dict):

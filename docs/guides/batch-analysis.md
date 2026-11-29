@@ -88,7 +88,16 @@ For an `R|Q` response, `C_eff` calculates:
 C_\mathrm{eff} = \left(QR^{1-n}\right)^{1/n}.
 \]
 
+The fitted `R`, `Q` and `n` of one branch are strongly correlated. The uncertainty
+of the capacitance is therefore taken from bootstrap refits: every synthetic
+spectrum is fitted again and the capacitance is calculated for each refit. Pass
+the circuit, bounds, weighting and method of the `Batch_fit` call.
+
 ```python
+boot = batch.Batch_bootstrap(
+    files, fit_params, circuit, UB, LB, weight_mtd, method, n_boot=1000, seed=0
+)
+
 capacitance_results = batch.C_eff(
     R_arrays=[R_bulk, R_gb],
     R_err_arrays=[R_bulk_err, R_gb_err],
@@ -98,8 +107,19 @@ capacitance_results = batch.C_eff(
     n_err_arrays=[fit_errors[:, 2], fit_errors[:, 5]],
     T=temperature_c,
     labels=["Bulk", "Grain boundary"],
+    error="bootstrap",
+    boot=[
+        (boot[:, :, 0], boot[:, :, 1], boot[:, :, 2]),
+        (boot[:, :, 3], boot[:, :, 4], boot[:, :, 5]),
+    ],
 )
 ```
 
-Each returned item is `(C, C_err)`. The implemented uncertainty approximation is
-`C * (Q_err/Q + n_err/n + R_err/R)`.
+Each returned item is `(C, C_err)`. `C_err` is the standard deviation of the
+capacitance over the refits; the report also lists the 2.5 to 97.5 percentile
+interval.
+
+Two other methods can be selected instead: `error="covariance"` with the
+covariance matrices from `Batch_fit(..., return_cov=True)`, and
+`error="standard"`, the standard propagation from the standard errors alone
+(no covariance). See the API reference for the inputs of each method.
