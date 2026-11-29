@@ -68,8 +68,9 @@ fit.modulus_plot(
 
 Geometry is in centimetres. The function uses
 \(\epsilon_0 = 8.854\times10^{-14}\) F/cm and calculates
-\(C_0=\epsilon_0 A/l\), followed by \(M'=\omega C_0Z'\) and
-\(M''=\omega C_0Z''\). Allowed types are `magnitude`, `real`, and
+\(C_0=\epsilon_0 A/l\), followed by \(M^*=\mathrm{j}\omega C_0Z^*\), that is
+\(M'=-\omega C_0\,\mathrm{Im}(Z)\) and \(M''=\omega C_0\,\mathrm{Re}(Z)\). For a
+capacitive response both parts are positive. Allowed types are `magnitude`, `real`, and
 `imaginary`; the implemented default is `['imaginary']`.
 
 ## 🔥 Arrhenius helper

@@ -948,9 +948,10 @@ def modulus_plot(axes, f, Z, param_dict, diameter, thickness, plot_types=None):
     
     # Calculate angular frequency and complex modulus
     angular_freq = 2 * np.pi * np.array(f)
-    Mreal = angular_freq * capacitance_0 * Z.real
-    Mimag = angular_freq * capacitance_0 * Z.imag
-    M = Mreal + 1j * Mimag
+    # M* = j*omega*C0*Z*, so M' = -omega*C0*Im(Z) and M'' = omega*C0*Re(Z)
+    M = 1j * angular_freq * capacitance_0 * Z
+    Mreal = M.real
+    Mimag = M.imag
 
     # Plot requested components
     for ax, plot_type in zip(axes, plot_types):
@@ -965,8 +966,8 @@ def modulus_plot(axes, f, Z, param_dict, diameter, thickness, plot_types=None):
             ax.set_ylabel(r'$M^{\prime} ' + r'$', fontsize=15)
         
         elif plot_type == 'imaginary':
-            ax.plot(f, -Mimag, **param_dict)
-            ax.set_ylabel(r'$-M^{\prime\prime} ' + r'$', fontsize=15)
+            ax.plot(f, Mimag, **param_dict)
+            ax.set_ylabel(r'$M^{\prime\prime} ' + r'$', fontsize=15)
             ax.set_yscale('log')
             #ax.yaxis.set_major_locator(ticker.LogLocator(base=10.0, numticks=6))
         

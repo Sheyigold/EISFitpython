@@ -24,6 +24,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   (was 273) and room temperature is 298.15 K (was 298), which shifts the
   activation energies by about +0.0005 eV.
 
+- **Electric modulus plot.** The real and imaginary parts were exchanged: the
+  curve labelled `-M''` was `M'` and the curve labelled `M'` was `M''`.
+  `modulus_plot` now uses `M* = j*omega*C0*Z*` and labels the imaginary part
+  `M''`. The magnitude was already correct.
+
 ### Added
 - The Arrhenius report gives the standard error of the room-temperature
   conductivity, taken from the regression line.
