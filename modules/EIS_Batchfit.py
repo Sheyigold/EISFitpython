@@ -392,8 +392,8 @@ def plot_arrhenius(R_values, R_err=None, temp=None, diameter=None, thickness=Non
         A = np.pi * (diameter/2)**2
         l_err = 0.001  # Length measurement error in cm
         A_err = 0.01   # Area measurement error in cm^2
-        T_kelvin = temp + 273
-        
+        T_kelvin = temp + 273.15
+
         # Initialize storage
         conductivities = []
         conductivity_errors = []
@@ -448,7 +448,7 @@ def plot_arrhenius(R_values, R_err=None, temp=None, diameter=None, thickness=Non
             print("=" * 70)
             for t, c, e in zip(T_kelvin, conductivity, cond_err):
                 percent_error = (e/c) * 100 if c != 0 else float('inf')
-                print(f"{t:8.1f}         {c:10.3e}          {e:10.3e}     {percent_error:8.2f}")
+                print(f"{t:8.2f}         {c:10.3e}          {e:10.3e}     {percent_error:8.2f}")
             print("-" * 70 + "\n")
         
         # Save figure
@@ -588,7 +588,7 @@ def C_eff(R_arrays, R_err_arrays, Q_arrays, Q_err_arrays, n_arrays, n_err_arrays
             Q_err = np.atleast_1d(Q_err)
             n = np.atleast_1d(n)
             n_err = np.atleast_1d(n_err)
-            T_kelvin = np.atleast_1d(T) + 273
+            T_kelvin = np.atleast_1d(T) + 273.15
             
             # Compute effective capacitance
             with np.errstate(divide='ignore', invalid='ignore'):
@@ -652,7 +652,7 @@ def C_eff(R_arrays, R_err_arrays, Q_arrays, Q_err_arrays, n_arrays, n_err_arrays
 
             for i, (ti, Ci, err) in enumerate(zip(T_kelvin, C, C_err)):
                 percent_error = (err / Ci) * 100 if Ci != 0 else float('inf')
-                line = f"{ti:8.1f}         {Ci:.3e}       {err:.3e}    {percent_error:8.2f}"
+                line = f"{ti:8.2f}         {Ci:.3e}       {err:.3e}    {percent_error:8.2f}"
                 if error == 'bootstrap':
                     line += f"    {C_low[i]:.3e} - {C_high[i]:.3e}"
                 print(line)

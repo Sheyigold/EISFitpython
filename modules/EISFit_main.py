@@ -830,45 +830,11 @@ def EA(ax, T, conductivity, plot_params):
     """
     # Constants
     KB = 8.617333e-5  # Boltzmann constant in eV/K
-    T_ROOM = 298  # Room temperature in K
-    T_UNCERTAINTY = 0.01  # Temperature measurement uncertainty
+    T_ROOM = 298.15  # Room temperature in K
 
     def calculate_sigma(a0, Ea, T):
         """Calculate conductivity using Arrhenius equation"""
         return (a0/T) * np.exp(-Ea / (KB * T))
-
-    def propagate_error(a0, delta_a0, Ea, delta_Ea, T, delta_T):
-        """
-        Calculate error propagation for Arrhenius conductivity using partial derivatives.
-        
-        σ = (a0/T) * exp(-Ea/(kB*T))
-        
-        Partial derivatives:
-        ∂σ/∂a0 = (1/T) * exp(-Ea/(kB*T))
-        ∂σ/∂Ea = -(a0/T) * exp(-Ea/(kB*T)) * 1/(kB*T)
-        ∂σ/∂T = -(a0/T²) * exp(-Ea/(kB*T)) + (a0/T) * exp(-Ea/(kB*T)) * Ea/(kB*T²)
-        """
-        # Base conductivity
-        sigma = calculate_sigma(a0, Ea, T)
-        
-        # Partial derivatives
-        dsigma_da0 = (1/T) * np.exp(-Ea/(KB * T))
-        dsigma_dEa = -(sigma)/(KB * T)
-        dsigma_dT = sigma * ((Ea/(KB * T**2)) - (1/T))
-        
-        # Total uncertainty using error propagation formula
-        # δσ = sqrt[(∂σ/∂a0 * δa0)² + (∂σ/∂Ea * δEa)² + (∂σ/∂T * δT)²]
-        delta_sigma = np.sqrt(
-            (dsigma_da0 * delta_a0)**2 +
-            (dsigma_dEa * delta_Ea)**2 +
-            (dsigma_dT * delta_T)**2
-        )
-        
-        return delta_sigma, {
-            'relative_error_a0': abs((dsigma_da0 * delta_a0)/sigma),
-            'relative_error_Ea': abs((dsigma_dEa * delta_Ea)/sigma),
-            'relative_error_T': abs((dsigma_dT * delta_T)/sigma)
-        }
 
     # Prepare data for Arrhenius plot
     Tk = 1000 / T
@@ -883,25 +849,32 @@ def EA(ax, T, conductivity, plot_params):
         'Ea': abs(regression.slope) * 1000 * KB,
         'delta_Ea': abs(regression.stderr) * 1000 * KB,
         'a0': np.exp(regression.intercept),
-        'delta_a0': np.exp(regression.intercept_stderr),
+        # a0 = exp(intercept), so its standard error is a0 * (standard error of the intercept)
+        'delta_a0': np.exp(regression.intercept) * regression.intercept_stderr,
         'R_squared': regression.rvalue**2
     }
-    
-    # Calculate sigma at room temperature and uncertainty with error contributions
+
+    # Conductivity at room temperature, extrapolated along the regression line
     results['sigma_RT'] = calculate_sigma(results['a0'], results['Ea'], T_ROOM)
-    delta_sigma, error_contributions = propagate_error(
-        results['a0'], results['delta_a0'],
-        results['Ea'], results['delta_Ea'],
-        T_ROOM, T_UNCERTAINTY
-    )
-    results['delta_sigma'] = delta_sigma
-    results['error_contributions'] = error_contributions
+
+    # Its standard error is the standard error of the regression line at
+    # 1000/T_ROOM. Slope and intercept are strongly correlated, so they are
+    # not propagated as independent quantities.
+    n_points = len(Tk)
+    if n_points > 2:
+        fit_residuals = logcon - (regression.intercept + regression.slope * Tk)
+        s_fit = np.sqrt(np.sum(fit_residuals**2) / (n_points - 2))
+        Sxx = np.sum((Tk - np.mean(Tk))**2)
+        se_log = s_fit * np.sqrt(1 / n_points + (1000 / T_ROOM - np.mean(Tk))**2 / Sxx)
+        results['delta_sigma'] = results['sigma_RT'] * se_log
+    else:
+        results['delta_sigma'] = np.nan
 
     # Print detailed results
     print(f"R-squared: {results['R_squared']:.4f}")
     print(f"Activation Energy (EA): {results['Ea']:.4f} ± {results['delta_Ea']:.4f} eV")
     print(f"Pre-exponential (a0): {results['a0']:.7f} ± {results['delta_a0']:.7f} S·K/cm")
-    print(f"RT Conductivity (σRT): {results['sigma_RT']:.5e} S/cm")
+    print(f"RT Conductivity (σRT): {results['sigma_RT']:.5e} ± {results['delta_sigma']:.2e} S/cm")
     print("=" * 53)
 
     # Plot experimental data

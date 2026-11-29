@@ -112,7 +112,7 @@ Convert resistance series to conductivity, run activation-energy analysis with
 |---|---|
 | `R_values` | One resistance array or a list of component arrays, in ohms. |
 | `R_err` | Matching error array or list. For multiple components, pass a list with the same length. |
-| `temp` | Measurement temperatures in Celsius; the function adds 273. |
+| `temp` | Measurement temperatures in Celsius; the function adds 273.15. |
 | `diameter` | Sample diameter in centimetres. |
 | `thickness` | Sample thickness in centimetres. |
 | `labels` | One label or a list of component labels. |

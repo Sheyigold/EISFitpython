@@ -18,7 +18,15 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   squares was not, so R-squared and adjusted R-squared were 1.000000 for any
   weighted fit. Both sums now use the same weights.
 
+- **Arrhenius analysis.** The error of the pre-exponential factor was printed
+  as `exp(intercept_stderr)`, a factor near 1, in place of the standard error
+  `a0 * intercept_stderr`. Celsius is now converted to Kelvin with 273.15
+  (was 273) and room temperature is 298.15 K (was 298), which shifts the
+  activation energies by about +0.0005 eV.
+
 ### Added
+- The Arrhenius report gives the standard error of the room-temperature
+  conductivity, taken from the regression line.
 - **AICc.** `EISFit` returns the corrected Akaike information criterion as
   `fit_stats["AICc"]`, and the fit reports print it.
 - `EISFit_main.bootstrap_fit`, `EIS_Batchfit.Batch_bootstrap` and

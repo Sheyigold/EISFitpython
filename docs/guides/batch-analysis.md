@@ -67,7 +67,7 @@ conductivity, conductivity_error = batch.plot_arrhenius(
 )
 ```
 
-`temp` is converted from Celsius to Kelvin by adding 273. `diameter` and
+`temp` is converted from Celsius to Kelvin by adding 273.15. `diameter` and
 `thickness` are in centimetres, resistance is in ohms, and the resulting
 conductivity is in S/cm:
 

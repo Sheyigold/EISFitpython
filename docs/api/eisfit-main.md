@@ -223,8 +223,12 @@ Fit an Arrhenius relationship and plot it.
 | `plot_params` | Keyword arguments forwarded to `Axes.plot` for the data. |
 
 The regression uses `x = 1000/T` and `y = log(conductivity*T)`. The function prints
-R-squared, activation energy, pre-exponential factor, and extrapolated room-
-temperature conductivity. It returns `ax`, not the internal results dictionary.
+R-squared, activation energy, pre-exponential factor, and the conductivity
+extrapolated to room temperature (298.15 K), each with its standard error. The
+error of the pre-exponential factor is `a0` times the standard error of the
+intercept. The error of the extrapolated conductivity is the standard error of
+the regression line at `1000/298.15`, which accounts for the correlation between
+slope and intercept. The function returns `ax`, not the internal results dictionary.
 
 ## `modulus_plot`
 
