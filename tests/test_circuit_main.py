@@ -1,13 +1,9 @@
 """
-Tests for the circuit-string parser in circuit_main.compute_impedance.
-
-Run from the repository root (with EISFitpython importable) via:
-
-    pytest tests/test_circuit_parser.py -v
+Tests for circuit_main: element impedances and the circuit-string parser.
 
 '+' is a series connection, '|' a parallel connection, and parentheses group
 a sub-circuit. A '+' or '|' inside parentheses belongs to that group only.
-Every circuit is compared with its impedance written out by hand.
+Every result is compared with the impedance written out by hand.
 """
 
 import numpy as np
@@ -34,6 +30,61 @@ def cap(C):
 
 def warburg(sigma):
     return sigma * (1 - 1j) / np.sqrt(W)
+
+
+# ------------------------------------------------------------ element formulas
+
+def test_resistor():
+    assert Eqc.compute_impedance([250.0], "R1", F) == pytest.approx(250.0)
+
+
+def test_capacitor():
+    assert np.allclose(Eqc.compute_impedance([1.0e-6], "C1", F), 1 / (1j * W * 1.0e-6), rtol=1e-12)
+
+
+def test_inductor():
+    assert np.allclose(Eqc.compute_impedance([1.0e-5], "L1", F), 1j * W * 1.0e-5, rtol=1e-12)
+
+
+def test_constant_phase_element():
+    Q, n = 2.0e-6, 0.8
+    expected = (1 / Q) * W ** (-n) * np.exp(-1j * np.pi * n / 2)
+    assert np.allclose(Eqc.compute_impedance([Q, n], "Q1", F), expected, rtol=1e-12)
+    # with n = 1 the element is a capacitor
+    assert np.allclose(Eqc.compute_impedance([Q, 1.0], "Q1", F), 1 / (1j * W * Q), rtol=1e-12)
+
+
+def test_semi_infinite_warburg():
+    Z = Eqc.compute_impedance([50.0], "W1", F)
+    assert np.allclose(Z, 50.0 * (1 - 1j) / np.sqrt(W), rtol=1e-12)
+    assert np.allclose(Z.real, -Z.imag, rtol=1e-12)        # phase angle of -45 degrees
+
+
+def test_finite_length_warburg():
+    R, tau = 100.0, 2.0
+    s = np.sqrt(1j * W * tau)
+    with np.errstate(over="ignore", invalid="ignore"):
+        Z = Eqc.compute_impedance([R, tau], "F1", F)
+        expected = R * np.tanh(s) / s
+    assert np.allclose(Z, expected, rtol=1e-12)
+    assert Z[-1].real == pytest.approx(R, rel=1e-3)          # low-frequency limit
+
+
+def test_gerischer():
+    R, tau = 100.0, 0.5
+    Z = Eqc.compute_impedance([R, tau], "G1", F)
+    assert np.allclose(Z, R / np.sqrt(1 + 1j * W * tau), rtol=1e-12)
+    assert Z[-1].real == pytest.approx(R, rel=1e-3)          # low-frequency limit
+
+
+def test_finite_length_gerischer():
+    R, tau, phi = 100.0, 0.5, 1.3
+    s = np.sqrt(1 + 1j * W * tau)
+    with np.errstate(over="ignore", invalid="ignore"):
+        Z = Eqc.compute_impedance([R, tau, phi], "H1", F)
+        expected = R / (s * np.tanh(phi * s))
+    assert np.allclose(Z, expected, rtol=1e-12)
+    assert Z[-1].real == pytest.approx(R / np.tanh(phi), rel=1e-3)   # low-frequency limit
 
 
 # ---------------------------------------------------------------- flat circuits
@@ -110,3 +161,18 @@ def test_unbalanced_parentheses_raise(circuit):
 def test_unknown_or_missing_element_raises(circuit):
     with pytest.raises(ValueError):
         Eqc.compute_impedance([1, 2, 3], circuit, F)
+
+
+# -------------------------------------------------------------- fit functions
+
+def test_fit_functions_return_the_circuit_impedance():
+    circuit, p = "(R1|Q1)+R2", [1.0e5, 1.0e-9, 0.8, 50.0]
+    Z = Eqc.compute_impedance(p, circuit, F)
+
+    stacked = Eqc.Z_curve_fit(circuit)(F, *p)
+    assert np.allclose(stacked, np.hstack([Z.real, Z.imag]), rtol=1e-12)
+
+    assert np.allclose(Eqc.Z_gen(circuit, "concatenated")(F, *p), np.hstack([Z.real, Z.imag]), rtol=1e-12)
+    assert np.allclose(Eqc.Z_gen(circuit, "complex")(F, *p), Z, rtol=1e-12)
+    with pytest.raises(ValueError):
+        Eqc.Z_gen(circuit, "other")

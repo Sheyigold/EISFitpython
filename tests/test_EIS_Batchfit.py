@@ -1,94 +1,115 @@
 """
-Tests for the uncertainty of the effective capacitance.
-
-Run from the repository root (with EISFitpython importable) via:
-
-    pytest tests/test_capacitance_uncertainty.py -v
+Tests for EIS_Batchfit: batch fit, bootstrap of a batch, conductivity and
+Arrhenius report, effective capacitance and the stacked Nyquist plot.
 
 The effective capacitance of an R|Q branch, C = (Q R^(1-n))^(1/n), depends on
-three fitted parameters whose errors are strongly correlated. The tests check
-that
-
-  1. EISFit exposes the covariance matrix of the fit,
-  2. bootstrap_fit is reproducible and returns one parameter set per refit,
-  3. the first-order (covariance) estimate in C_eff equals the analytical
-     propagation formula,
-  4. the bootstrap and the covariance estimate agree with each other, and
-  5. C_eff reports no error at all when neither estimate is requested.
+three fitted parameters whose errors are strongly correlated. C_eff offers
+three error methods (bootstrap, covariance, standard); each is checked here.
 """
 
+import glob
 import os
+import re
 
 import numpy as np
 import pytest
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 from EISFitpython import EISFit_main as fit
 from EISFitpython import EIS_Batchfit as ebf
 from EISFitpython import circuit_main as Eqc
 
 
-CIRCUIT = "(R1|Q1)"
-TRUE = np.array([1.0e5, 2.0e-10, 0.85])
-
-
-@pytest.fixture()
-def spectrum():
-    """Synthetic R|Q arc with 0.5 % modulus-proportional noise."""
-    rng = np.random.default_rng(12345)
-    f = np.logspace(6, 1, 41)
-    Z = Eqc.compute_impedance(TRUE, CIRCUIT, f)
-    noise = 0.005 * np.abs(Z)
-    Z = Z + noise * rng.standard_normal(f.size) + 1j * noise * rng.standard_normal(f.size)
-    return f, Z
-
-
-@pytest.fixture()
-def in_tmp(tmp_path):
-    """C_eff writes a report into the working directory; keep it out of the repo."""
-    old = os.getcwd()
-    os.chdir(tmp_path)
-    yield tmp_path
-    os.chdir(old)
+RQ = "(R1|Q1)"
+RQ_TRUE = np.array([1.0e5, 2.0e-10, 0.85])
+CIRCUIT = "(R1|Q1)+(R2|Q2)+Q3"
+START = [1.8e6, 1.3e-11, 0.9, 8.2e6, 1.3e-9, 0.9, 5.7e-7, 0.6]
+KB = 8.617333e-5      # eV/K
 
 
 def _capacitance(R, Q, n):
     return (Q * R ** (1 - n)) ** (1 / n)
 
 
-def test_eisfit_exposes_covariance(spectrum):
-    f, Z = spectrum
-    fit_stats, popt, perror, corr = fit.EISFit(f, Z, TRUE, CIRCUIT, [], [], "M", "lm")
-    pcov = fit_stats["pcov"]
-    assert pcov.shape == (3, 3)
-    assert np.allclose(np.sqrt(np.diag(pcov)), perror)
-    assert np.allclose(pcov / np.outer(perror, perror), corr)
+# ------------------------------------------------------------------- batch fit
+
+@pytest.fixture(scope="module")
+def batch(tmp_path_factory):
+    """Batch fit of the first two measured spectra of the example series."""
+    data = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "EIS_Data")
+    files = sorted(glob.glob(os.path.join(data, "Example-3-4", "*.txt")))[:2]
+    old = os.getcwd()
+    os.chdir(tmp_path_factory.mktemp("batch"))
+    try:
+        params, errors, cov = ebf.Batch_fit(files, START, CIRCUIT, np.array([140, 150]), [], [],
+                                            "M", "lm", return_cov=True)
+        boot = ebf.Batch_bootstrap(files, params, CIRCUIT, [], [], "M", "lm", n_boot=6, seed=0)
+        again = ebf.Batch_bootstrap(files, params, CIRCUIT, [], [], "M", "lm", n_boot=6, seed=0)
+        plt.close("all")
+    finally:
+        os.chdir(old)
+    return files, params, errors, cov, boot, again
 
 
-def test_bootstrap_shape_and_reproducibility(spectrum):
-    f, Z = spectrum
-    _, popt, _, _ = fit.EISFit(f, Z, TRUE, CIRCUIT, [], [], "M", "lm")
-    a = fit.bootstrap_fit(f, Z, popt, CIRCUIT, [], [], "M", "lm", n_boot=40, seed=3)
-    b = fit.bootstrap_fit(f, Z, popt, CIRCUIT, [], [], "M", "lm", n_boot=40, seed=3)
-    c = fit.bootstrap_fit(f, Z, popt, CIRCUIT, [], [], "M", "lm", n_boot=40, seed=4)
-    assert a.shape == (40, 3)
-    assert np.array_equal(a, b)
-    assert not np.array_equal(a, c)
-    # refits scatter around the fitted values
-    assert np.allclose(np.nanmean(a, axis=0), popt, rtol=0.05)
+def test_batch_fit_returns_one_row_per_file(batch):
+    files, params, errors, cov, boot, again = batch
+    assert params.shape == (2, 8) and errors.shape == (2, 8)
+    assert cov.shape == (2, 8, 8)
+    for i in range(2):
+        assert np.allclose(np.sqrt(np.diag(cov[i])), errors[i])
+    assert np.all(params > 0)
+    # the bulk and grain-boundary resistances fall from 140 to 150 degrees Celsius
+    assert params[1, 0] < params[0, 0] and params[1, 3] < params[0, 3]
 
 
-@pytest.mark.parametrize("noise", ["gaussian", "residual"])
-def test_bootstrap_matches_fit_standard_errors(spectrum, noise):
-    f, Z = spectrum
-    _, popt, perror, _ = fit.EISFit(f, Z, TRUE, CIRCUIT, [], [], "M", "lm")
-    s = fit.bootstrap_fit(f, Z, popt, CIRCUIT, [], [], "M", "lm",
-                          n_boot=400, seed=1, noise=noise)
-    ratio = np.nanstd(s, axis=0, ddof=1) / perror
-    assert np.all((ratio > 0.6) & (ratio < 1.6)), ratio
+def test_batch_fit_matches_a_single_fit(batch):
+    files, params, errors, cov, boot, again = batch
+    from EISFitpython import data_extraction as dt
+    f, Z = dt.readNEISYS(files[0])
+    _, popt, perror, _ = fit.EISFit(f, Z, START, CIRCUIT, [], [], "M", "lm")
+    assert np.allclose(params[0], popt, rtol=1e-8)
+    assert np.allclose(errors[0], perror, rtol=1e-6)
 
+
+def test_batch_bootstrap_shape_and_reproducibility(batch):
+    files, params, errors, cov, boot, again = batch
+    assert boot.shape == (6, 2, 8)
+    assert np.array_equal(boot, again)
+    assert np.allclose(np.nanmean(boot[:, :, 0], axis=0), params[:, 0], rtol=0.2)
+
+
+# ----------------------------------------------- conductivity and Arrhenius plot
+
+def _sigma(T, a0, Ea):
+    return a0 / T * np.exp(-Ea / (KB * T))
+
+
+def test_conductivity_and_kelvin_conversion(in_tmp, capsys):
+    """Exact Arrhenius data must return the activation energy it was built with."""
+    temp_c = np.arange(140.0, 201.0, 10.0)
+    diameter, thickness = 0.8, 0.21
+    area = np.pi * (diameter / 2) ** 2
+    sigma_true = _sigma(temp_c + 273.15, 5.0e6, 0.85)
+    R = thickness / (area * sigma_true)
+
+    conductivities, errors = ebf.plot_arrhenius([R], [0.01 * R], temp_c, diameter, thickness,
+                                                labels=["Total"])
+    plt.close("all")
+    capsys.readouterr()
+    assert np.allclose(conductivities[0], sigma_true, rtol=1e-12)     # sigma = l / (R A)
+    assert np.all(errors[0] > 0)
+
+    report = open("Arrhenius_Analysis_Report.txt", encoding="utf-8").read()
+    line = next(l for l in report.splitlines() if l.startswith("Activation Energy"))
+    Ea = float(re.findall(r"\d+\.\d+", line)[0])
+    assert Ea == pytest.approx(0.85, abs=5e-5)
+    assert "413.15" in report
+
+
+# -------------------------------------------------------- effective capacitance
 
 def test_covariance_estimate_equals_analytical_formula(in_tmp):
     R, Q, n = 2.0e4, 1.5e-10, 0.8
@@ -119,10 +140,10 @@ def test_covariance_estimate_equals_analytical_formula(in_tmp):
     assert C_err[0] < 0.2 * linear_sum
 
 
-def test_bootstrap_and_covariance_estimates_agree(spectrum, in_tmp):
-    f, Z = spectrum
-    fit_stats, popt, perror, _ = fit.EISFit(f, Z, TRUE, CIRCUIT, [], [], "M", "lm")
-    s = fit.bootstrap_fit(f, Z, popt, CIRCUIT, [], [], "M", "lm", n_boot=400, seed=2)
+def test_bootstrap_and_covariance_estimates_agree(rq_spectrum, in_tmp):
+    f, Z = rq_spectrum
+    fit_stats, popt, perror, _ = fit.EISFit(f, Z, RQ_TRUE, RQ, [], [], "M", "lm")
+    s = fit.bootstrap_fit(f, Z, popt, RQ, [], [], "M", "lm", n_boot=400, seed=2)
 
     args = ([popt[0]], [perror[0]], [popt[1]], [perror[1]], [popt[2]], [perror[2]], [25])
     (_, err_boot), = ebf.C_eff(*args, boot=[(s[:, 0], s[:, 1], s[:, 2])])
@@ -132,7 +153,7 @@ def test_bootstrap_and_covariance_estimates_agree(spectrum, in_tmp):
     assert 0.6 < err_boot[0] / err_cov[0] < 1.6
 
 
-def test_no_error_without_boot_or_cov(in_tmp):
+def test_no_error_without_a_method(in_tmp):
     (C, C_err), = ebf.C_eff([2.0e4], [2.0e3], [1.5e-10], [8.0e-11], [0.8], [0.035], [200])
     assert np.isfinite(C[0])
     assert np.isnan(C_err[0])
@@ -213,3 +234,15 @@ def test_global_parameters_broadcast_over_temperatures(in_tmp):
                             boot=[(Rs, Qs, ns)])
     assert C.shape == (3,) and C_err.shape == (3,)
     assert np.all(np.isfinite(C_err)) and np.all(C_err / C < 0.05)
+
+
+# --------------------------------------------------------- stacked Nyquist plot
+
+def test_stacked_plot_labels_celsius_input_in_kelvin(data_dir, in_tmp, capsys):
+    files = sorted(glob.glob(os.path.join(data_dir, "Example-3-4", "*.txt")))[:2]
+    assert len(files) == 2
+    ax = ebf.Nyq_stack_plot(files, np.array([140, 150]))
+    labels = [line.get_label() for line in ax.lines]
+    plt.close("all")
+    capsys.readouterr()
+    assert labels == ["413K", "423K"]

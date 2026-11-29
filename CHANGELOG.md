@@ -62,6 +62,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `Single_chi_report`.
 
 ### Changed
+- The test suite has one file per module (`test_circuit_main.py`,
+  `test_data_extraction.py`, `test_EISFit_main.py`, `test_EIS_Batchfit.py`,
+  `test_singlechi.py`) and `test_examples.py`, which repeats the fits of
+  Examples 2 to 4 and compares them with the stored reports. Run it with
+  `python -m pytest tests`.
 - Examples 3 and 4 select the method for the capacitance uncertainty with one
   variable (`error_method`); the default is 1000 bootstrap refits.
 
