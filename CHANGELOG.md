@@ -29,6 +29,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   `modulus_plot` now uses `M* = j*omega*C0*Z*` and labels the imaginary part
   `M''`. The magnitude was already correct.
 
+- **Nested circuits.** The circuit parser split a circuit string at every `+`
+  before it looked at the parentheses. A series branch inside a parallel group,
+  for example `R1|(R2+R3)` or the Randles circuit `R0+(Q1|(R1+W1))`, was
+  evaluated as a different circuit without any error. The parser now splits
+  only at operators outside parentheses. Circuits without a `+` inside
+  parentheses, such as `(R1|Q1)+(R2|Q2)+Q3`, are unchanged. Unbalanced
+  parentheses and unknown elements raise a `ValueError`.
 - **Legend of the stacked Nyquist plot.** `Nyq_stack_plot` wrote the supplied
   Celsius values with the unit K (`140K` for 140 °C). It now takes Celsius,
   like `Batch_fit`, and labels the curves in Kelvin (`413K`). Scripts that

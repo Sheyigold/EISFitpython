@@ -79,30 +79,52 @@ def compute_impedance(p, circuit_str, freqs):
         else:
             raise ValueError(f"Unsupported element: {element}")
 
+    # Split a circuit at an operator, but only where it stands outside all parentheses
+    def split_top_level(text, operator):
+        components = []
+        depth = 0
+        start = 0
+        for i, char in enumerate(text):
+            if char == '(':
+                depth += 1
+            elif char == ')':
+                depth -= 1
+                if depth < 0:
+                    raise ValueError(f"Unbalanced parentheses in circuit: {circuit_str}")
+            elif char == operator and depth == 0:
+                components.append(text[start:i])
+                start = i + 1
+        if depth != 0:
+            raise ValueError(f"Unbalanced parentheses in circuit: {circuit_str}")
+        components.append(text[start:])
+        return components
+
     # Recursive function to evaluate circuit impedance
-    def evaluate_circuit(circuit_str, param_offset):
-        if '+' in circuit_str:  # Series components
-            components = circuit_str.split('+')
+    def evaluate_circuit(text, param_offset):
+        series = split_top_level(text, '+')
+        parallel = split_top_level(text, '|')
+        if len(series) > 1:  # Series components
             impedances = []
-            for comp in components:
+            for comp in series:
                 imp, param_offset = evaluate_circuit(comp, param_offset)
                 impedances.append(imp)
             total_impedance = sum(impedances)
-        elif '|' in circuit_str:  # Parallel components
-            components = circuit_str.split('|')
+        elif len(parallel) > 1:  # Parallel components
             impedances = []
-            for comp in components:
+            for comp in parallel:
                 imp, param_offset = evaluate_circuit(comp, param_offset)
                 impedances.append(imp)
             # Parallel impedance calculation
             total_impedance = 1 / sum([1 / imp for imp in impedances])
-        elif '(' in circuit_str:  # Nested circuits
-            inner_circuit = circuit_str[1:-1]
-            total_impedance, param_offset = evaluate_circuit(inner_circuit, param_offset)
-        else:  # Individual components        
-            # Match against R, C, L, Q, W, F elements
-            element = re.match(r'[RCLQWFGH]', circuit_str).group()
-    
+        elif text.startswith('(') and text.endswith(')'):  # Nested circuits
+            total_impedance, param_offset = evaluate_circuit(text[1:-1], param_offset)
+        else:  # Individual components
+            # Match against R, C, L, Q, W, F, G, H elements
+            match = re.match(r'[RCLQWFGH]', text)
+            if match is None:
+                raise ValueError(f"Unknown circuit element '{text}' in circuit: {circuit_str}")
+            element = match.group()
+
             # Check if the element is Q or F to extract parameters accordingly
             if element in ['Q', 'F', 'G']:
                 params = tuple(p[param_offset:param_offset + 2])
